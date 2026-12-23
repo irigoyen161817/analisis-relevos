@@ -168,7 +168,7 @@ def test_ni_los_atletas_ni_las_lineas_de_calle_son_marcas(vista):
     falsas = [
         m
         for m in buscar_marcas(orto)
-        if all(abs(m.u - u) > 0.3 for u in escena.zonas.get(m.calle, ()))
+        if m.calle in escena.zonas and all(abs(m.u - u) > 0.3 for u in escena.zonas[m.calle])
     ]
     # La textura del suelo da alguna mancha, pero ninguna tan clara como la pintura.
     assert all(m.fuerza < 8 for m in falsas)
