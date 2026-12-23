@@ -18,7 +18,8 @@ ejecuta y enseña el resultado.
 
 ## Qué cubre este plan
 
-La fase 1 de la spec (§8) y la puesta al día del proyecto (§9). Las fases siguientes tendrán su plan
+La fase 1 de la spec (§8). La Tarea 1, poner al día el proyecto, se hizo con la #52. Las convenciones
+de código, commits y PRs son las de `CLAUDE.md`. Las fases siguientes tendrán su plan
 cuando se supere el control de la Tarea 7, porque dependen de la precisión que salga aquí:
 
 | Plan | Contenido | Entrega |
@@ -30,17 +31,10 @@ cuando se supere el control de la Tarea 7, porque dependen de la precisión que 
 
 ## Restricciones globales
 
-- Código, identificadores, textos y commits en español. Líneas de 100 caracteres como máximo.
-- Tiempos siempre de `InfoVideo.timestamps`, nunca `índice / fps`.
 - Ancho de calle 1,22 m. Longitud de la zona 30 m. `s = 0` en el inicio de la zona, creciente en el
   sentido de carrera.
 - La distancia de 30 m comprueba la escala; nunca se usa para fijarla.
 - El producto no pide clics ni datos. Las anotaciones a mano son solo para desarrollo.
-- Vídeos, fotogramas, ortofotos y anotaciones se quedan en `data/`. Nada de eso va al repo.
-- Errores esperados con excepción propia; la CLI los muestra en stderr y devuelve 1.
-- `--json` con `ensure_ascii=False, allow_nan=False`.
-- Commits `[#<n>] <descripción>` y PR con `Closes #<n>`. `.claude/settings.json` tiene un cambio
-  local ajeno a este trabajo: no incluirlo en ningún commit.
 
 ## Foco de revisión
 
@@ -67,26 +61,6 @@ cuando se supere el control de la Tarea 7, porque dependen de la precisión que 
 | `tests/test_reales.py` | Comprobaciones con `data/`; se omiten si no hay vídeos |
 
 ---
-
-### Tarea 1: Poner al día el proyecto
-
-**Archivos:** modificar `docs/decisiones.md`, `docs/protocolo.md`, `README.md`, `CLAUDE.md`; añadir la
-spec y este plan.
-
-- [ ] **Paso 1:** crear la issue «Rehacer el proyecto con análisis automático sin platillos» y la rama
-  `docs/<n>-analisis-automatico`. Pasar la issue a «In Progress».
-- [ ] **Paso 2:** cargar `antislop` y `antislop-copywriting`. Aplicar la §9 de la spec a los cuatro
-  documentos. En la bitácora, una línea del 2026-12-23 con lo que cambia y por qué.
-- [ ] **Paso 3:** renombrar los milestones: F3 «Cámara y pista», F4 «Atletas», F5 «Marca y eventos», F6
-  «Recomendación y salida». Mantener F7 y F8 para lo aplazado.
-- [ ] **Paso 4:** cerrar como «not planned» #5, #8-#16 y #27, con un comentario que enlace la spec.
-  Reescribir #7, #17, #18, #19, #21, #22, #23, #24, #25 y #26 según la spec, con su milestone y su
-  «Depende de». Pasar #20 a F8.
-- [ ] **Paso 5:** crear las issues «Calcular el giro de la cámara con el fondo» (Tareas 2 y 3) y «Medir
-  la pista con sus líneas» (Tareas 4 a 7), en F3. La segunda depende de la primera.
-- [ ] **Paso 6:** comprobar que no quedan restos: `grep -rniE "platillo|sesion\.json|solvePnP" README.md
-  CLAUDE.md docs/*.md` solo debe dar líneas de la bitácora o de «Descartado».
-- [ ] **Paso 7:** commit `[#<n>] Rehacer el proyecto con análisis automático sin platillos` y PR.
 
 ### Tarea 2: Geometría y vídeo sintético
 

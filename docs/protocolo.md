@@ -37,14 +37,12 @@ En **Ajustes → Cámara → Grabar vídeo**:
 Si recuerdas a cuántos pies estaba la marca, apúntalo aparte: el programa no lo necesita, pero sirve
 para comprobar si acierta.
 
-Para dar el resultado en pies del atleta hace falta la longitud de su pie. Sin ella se usan pies de
-30 cm. Se indicará con `--pie` al usar `relevos analizar`, que aún no existe. El programa no sabe quién
-es cada atleta; para no volver a medirlos, apunta sus pies en `data/atletas.csv`
-([plantilla](plantillas/atletas.csv)).
+Para dar el resultado en pies del atleta hace falta la longitud de su pie, que se indicará con `--pie`
+al usar `relevos analizar` (aún no existe). Sin ella se usan pies de 30 cm.
 
 ## 4. Privacidad
 
-- En el repositorio solo hay plantillas vacías y ejemplos con alias (ATL1, ATL2…).
+- En el repositorio solo hay ejemplos con alias (ATL1, ATL2…).
 - Los vídeos y, si se usan, los nombres reales se guardan solo en `data/`, que no se sube.
 - Antes de grabar, pide **consentimiento** a cada atleta (a sus padres o tutores si es menor).
   Cuéntale que los vídeos solo se usan para analizar las entregas y que no se publican.

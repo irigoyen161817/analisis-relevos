@@ -27,13 +27,7 @@ sale pronto, el que llega no lo alcanza o el pase se hace al final de la zona o 
 la marca se ajusta a ojo. `relevos` la analiza en vídeo y dice cuánto moverla.
 
 **Qué se quiere conseguir.** Grabar un intento con el móvil en la mano, sin preparar la pista, subir
-el vídeo y leer esto (cifras de ejemplo):
-
-```
-Aleja la marca 1,5 pies (±1)
-El que llega alcanzó demasiado pronto al receptor: pase a 12 m, objetivo 15-20 m
-El receptor salió a tiempo, así que el problema es la marca
-```
+el vídeo y leer cuánto mover la marca y por qué. Hay un ejemplo en el [README](../README.md).
 
 **Principios que no se negocian**
 
@@ -143,21 +137,17 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   instante en que el receptor pasa por `L`, y `s_llega(t_L)`, dónde estaría entonces el que llega con
   la velocidad que traía antes del pase. Positivo: alejar la marca. Negativo: acercarla. Se da en
   pies del receptor o, si no se indica, de 30 cm, redondeado a medio pie.
-- **Motivo**: responde a lo que se pregunta el atleta y no exige haber encontrado la marca. Es el
-  mismo modelo de antes (`marca = v·T − L + d_libre`) escrito como diferencia.
+- **Motivo**: responde a lo que se pregunta el atleta y no exige haber encontrado la marca.
 - **Descartado**: dar la distancia total de la marca como respuesta principal.
 
 ### D-09 · Juicio de cada intento
 #17, #18, #19, #21
 
 - **Decisión**: si el receptor arrancó antes de que el que llega pisara la marca, o más de 0,4 s
-  después, el fallo es de la salida y se recomienda repetir sin mover la marca. Si frenó antes del
-  pase, o si el margen pasa de 1,5 pies, no hay cifra: se da la dirección si el cambio supera su
-  margen y, si no, el resultado es «no concluyente». Si no frenó y el margen es de hasta 1,5 pies,
-  un cambio que no lo supera significa «no muevas la marca». Si no se identifica la marca, la
-  recomendación avisa de que solo vale si el receptor salió a tiempo. Debajo de la recomendación van
-  el tiempo del testigo en la zona, las velocidades, la velocidad perdida, el punto del pase, los
-  metros libres, la reacción, la aceleración del receptor y la duración del pase.
+  después, el fallo es de la salida y se recomienda repetir sin mover la marca. Solo hay cifra
+  si el margen es de hasta 1,5 pies, el cambio lo supera y el receptor no frena antes del pase. Los
+  demás casos y los datos que acompañan a la recomendación están en la
+  [spec](superpowers/specs/2026-12-23-analisis-automatico-design.md), §5.5 a §5.7.
 - **Motivo**: mover la marca tras una mala salida empeora el siguiente intento. Cuando el margen es
   mayor que el cambio, ni la dirección es segura.
 
@@ -174,13 +164,10 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 #41, #43, #50
 
 - **Decisión**: las skills `antislop`, `antislop-code` y `antislop-copywriting` (v3.2.25, MIT) se
-  copian a `.claude/skills/`, en modo *during*. El plugin superpowers (MIT) se instala completo,
-  declarado en `.claude/settings.json`; sus skills no se tocan y `CLAUDE.md` fija dónde manda el
-  repo (PR con squash merge, specs y planes en español en `docs/superpowers/`, subagentes en
-  paralelo solo si se piden). Las PRs se revisan con su `requesting-code-review`. La sección «Depende de» de cada issue es la fuente
-  de las dependencias: `scripts/disponibilidad.py`, desde la Action `disponibilidad.yml`, crea las
-  dependencias nativas y rellena el campo «Disponibilidad» del Project (Lista / Bloqueada /
-  Hecha). El flujo de ramas, commits y PRs está en [CONTRIBUTING.md](../CONTRIBUTING.md).
+  copian a `.claude/skills/`, en modo *during*. El plugin superpowers (MIT) se instala completo y
+  [CLAUDE.md](../CLAUDE.md) fija dónde manda el repo. La sección «Depende de» de cada issue es la
+  fuente de las dependencias, y una Action las pasa al Project
+  ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Motivo**: evitar textos con pinta de IA en código, docs e issues, ver de un vistazo qué se
   puede empezar y que Claude trabaje con un método fijo (diseño antes de programar, TDD,
   verificar antes de dar algo por hecho).
@@ -217,35 +204,12 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 ## 6. Bitácora
 
 - **2026-10-20** — F1 completa: esqueleto, CI, hooks, plantillas, `relevos info`. Protocolo de
-  grabación (#6). Se descarta la hoja de registro (D-001).
-- **2026-11-01** — Se crea este documento y se añaden las skills de antislop (#41, D-013).
-  Pestaña «Disponibilidad» en el Project y Action que la mantiene (#43, D-014).
-- **2026-11-07** — Diseño de #8 cerrado: coordenadas y platillos sobre la línea (D-015),
-  `sesion.json` con varias calibraciones (D-016) y regla de la fila interior (D-017). Los colores
-  de pista pasan a #27 y el indicador a #18. Protocolo §5: platillos centrados sobre la línea.
-- **2026-11-07** — Repaso del proyecto entero (#46): uso en casa y entre intentos en F6 (D-018),
-  objetivos y juicio de cada intento (D-019), `v` y `tr` (D-020), clasificación y ajuste por
-  sesión (D-021), pareja por subcarpeta y `resultado.json` (D-022), clics del MVP (D-023).
-  Protocolo: carpeta por pareja y consentimiento.
-- **2026-11-07** — Docs e issues puestas al día con D-015 a D-023 (#48). `CLAUDE.md` pide tener
-  en cuenta este documento en cualquier tarea. #14 pasa a depender de la prueba de encuadre (#5).
-  «Pista vacía» sin el que llega (D-024), pose y forma de la pista ajustadas a la vez (D-025) y
-  roles con la calibración (D-026).
-- **2026-11-07** — Decisiones simplificadas (#48): las 26 antiguas (D-001…D-026) se agrupan por tema
-  en D-01…D-11 y pasan a describir el estado vigente. Equivalencias: D-01 ← 001, 002, 018;
-  D-02 ← 003, 007, 011, 024; D-03 ← 004, 008, 015; D-04 ← 005, 006, 017, 025; D-05 ← 016 y
-  parte de 022; D-06 ← resto de 022; D-07 ← 023; D-08 ← 009, 020 y parte de 019; D-09 ← resto
-  de 019 y 021; D-10 ← 010, 026; D-11 ← 013, 014 (012 queda en `CONTRIBUTING.md`). Las líneas
-  anteriores de la bitácora usan la numeración antigua.
-- **2026-11-09** — Plugin superpowers en `.claude/settings.json`, con las reglas del repo en
-  `CLAUDE.md`; las PRs se revisan con `requesting-code-review` y se borra el subagente
-  `revisor-pr` (#50, D-11); `CLAUDE.md` fija qué contexto del repo lleva el revisor.
-  `CONTRIBUTING.md` y `CLAUDE.md` piden mover cada issue a «In Progress» al empezarla y a
-  «In Review» al abrir su PR. `.worktrees/` va a `.gitignore`.
+  grabación (#6).
+- **2026-11-01** — Se crea este documento y se añaden las skills de antislop (#41) y la Action que
+  mantiene la disponibilidad de las issues (#43).
+- **2026-11-07** — Diseño con rejilla de platillos y clics (#8, #46, #48), descartado el 2026-12-23.
+- **2026-11-09** — Plugin superpowers; las PRs se revisan con `requesting-code-review` (#50).
 - **2026-12-23** — Cambio de enfoque (#52): cualquier vídeo con el móvil en mano, sin platillos ni
   clics, automático desde el principio. La respuesta pasa a ser cuánto mover la marca. Se reescriben
   D-01 a D-05 y D-07 a D-10, y se ajusta D-06. Las líneas anteriores de la bitácora describen el
   enfoque con rejilla.
-- **2026-12-23** — Revisión de la PR de #52: D-09 y la spec separan «no muevas la marca» de «no
-  concluyente», según el margen, y D-09 recoge el aviso cuando no se identifica la marca. D-06 añade
-  la gráfica de velocidad.

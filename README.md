@@ -10,6 +10,7 @@ Resultado al que se quiere llegar (cifras de ejemplo):
 ```
 Aleja la marca 1,5 pies (±1)
 El que llega alcanzó demasiado pronto al receptor: pase a 12 m, objetivo 15-20 m
+El receptor salió a tiempo, así que el problema es la marca
 ```
 
 Está en desarrollo: hoy solo funciona `relevos info`. El diseño está en
@@ -61,9 +62,6 @@ pre-commit install
 A partir de ahí, cada `git commit` pasa ruff (lint y formato) y bloquea ficheros grandes
 como vídeos, y cada `git push` ejecuta los tests. Para pasarlos a mano sobre todo el repo:
 `pre-commit run --all-files`.
-
-Los mensajes de commit deben seguir el formato `[#<issue>] <descripción corta>`,
-por ejemplo `[#4] Comando info con los fps reales`. El hook rechaza el commit si no es así.
 
 Comandos sueltos:
 

@@ -11,14 +11,6 @@ Subir cualquier vídeo de una entrega de 4x100, grabado con un móvil en mano y 
 preparación, y saber **cuánto mover la marca de salida** para el siguiente intento. El programa sigue
 a los dos atletas, localiza la marca y analiza la entrega sin pedir nada.
 
-```
-Aleja la marca 1,5 pies (±1)
-El que llega alcanzó demasiado pronto al receptor: pase a 12 m, objetivo 15-20 m
-El receptor salió a tiempo, así que el problema es la marca
-```
-
-(Cifras de ejemplo, no medidas.)
-
 ## 2. Alcance
 
 **Objetivos**
@@ -27,9 +19,7 @@ El receptor salió a tiempo, así que el problema es la marca
 - Cada cifra lleva su margen de error.
 - Un vídeo anotado permite comprobar de un vistazo qué ha detectado el programa.
 
-**Fuera de esta versión**: calibración con clics, montaje con trípode o platillos, análisis en
-directo, página web o aplicación móvil, historial por pareja, técnica del pase y grabar corriendo
-junto a los atletas.
+Lo que queda fuera está en [decisiones.md](../../decisiones.md).
 
 **Sería un fracaso** dar una cifra equivocada con apariencia de fiable. Ante la duda, el programa no
 da cifra y explica por qué.
@@ -50,27 +40,14 @@ el directo en tramos de 1/3 s, con la imagen a 1280 px de ancho, la diferencia n
 el vídeo 2. En el vídeo 1 no llega a 1 px con la cámara casi quieta y sube a 6,2 px en el giro más
 rápido. Eso mide la coherencia del cálculo, no su error en metros.
 
-Sin comprobar:
-
-- El error final en pies.
-- La detección de los atletas, sobre todo mientras se tapan en el pase.
-- Que las marcas amarillas de la pista sean los límites de la zona de 4x100.
-- Qué objeto es la marca de salida. Los candidatos son el objeto blanco junto a la valla (vídeo 1) y
-  el amarillo o el azul junto al seto (vídeo 2).
+Candidatos a marca de salida, sin confirmar: el objeto blanco junto a la valla (vídeo 1) y el amarillo
+o el azul junto al seto (vídeo 2).
 
 ## 4. Enfoques
 
-1. **Todo automático desde el principio.** El programa reconoce las líneas de la pista y obtiene los
-   metros sin ayuda. Es el más difícil, y un error de detección puede pasar inadvertido.
-   **Elegido por el usuario.**
-2. **Unos toques primero y automático después.** Resultados antes, pero pide señalar la zona y la
-   marca. Descartado por el usuario.
-3. **Sin medir la pista**, con la altura de los atletas como escala. Funciona con casi cualquier
-   vídeo, pero con demasiado error para dar pies. Queda como respaldo para decir solo «acercar» o
-   «alejar» **(propuesta)**.
-
-El riesgo del enfoque 1 se trata así: la medición de la pista se construye y se comprueba antes que
-el resto (§8), y el programa se valida a sí mismo con distancias conocidas (§5.2).
+Todo automático desde el principio, elegido por el usuario. Los motivos y lo descartado están en D-01
+y D-04 de [decisiones.md](../../decisiones.md). Es el enfoque más difícil, y un error de detección
+puede pasar inadvertido; por eso la pista se mide y se comprueba antes que el resto (§8).
 
 ## 5. Cómo funciona
 
@@ -230,19 +207,8 @@ prueba, antes de ajustar nada con ellos.
 
 ## 9. Cambios en el proyecto
 
-Se aplican al aprobar este diseño, con una issue y una PR propias.
+Se aplican con la #52.
 
-- **`docs/decisiones.md`**: se reescriben D-01, D-02, D-03, D-04, D-05, D-07, D-08, D-09 y D-10. D-06
-  se mantiene en lo del resultado junto al vídeo.
-- **`docs/protocolo.md`**: se reduce a consejos de grabación (60 fps, girar sin caminar, que se vean
-  las líneas y la zona, archivo original).
-- **`README.md` y `CLAUDE.md`**: descripción, objetivo y arquitectura.
 - **Issues que se cierran**: #5, #8, #9, #10, #11, #12, #13, #14, #15, #16 y #27.
 - **Issues que se reescriben**: #7, #17, #18, #19, #21, #22, #23, #24, #25 y #26.
 - **Issues que se aplazan**: #20, #28, #29 y #30.
-
-## 10. A tener en cuenta
-
-- `ultralytics` se publica con licencia AGPL-3.0. El repo no tiene licencia propia, y habrá que
-  decidirla antes de distribuir el programa.
-- El repo es público: ni vídeos, ni fotogramas, ni nombres salen de `data/`.
