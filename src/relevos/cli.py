@@ -65,12 +65,20 @@ def comando_pista(args: argparse.Namespace) -> int:
     pista = medida.pista
     ruta = Path(args.video)
     vista, anotado = ruta.with_suffix(".pista.png"), ruta.with_suffix(".pista.mp4")
-    dibujar_ortofoto(medida, vista)
-    dibujar_video(info, medida, anotado)
+    avisos = info.avisos() + medida.avisos
+    guardados = []
+    for guardar, destino in (
+        (lambda: dibujar_ortofoto(medida, vista), vista),
+        (lambda: dibujar_video(info, medida, anotado), anotado),
+    ):
+        try:
+            guardar()
+            guardados.append(destino.name)
+        except OSError as e:
+            avisos.append(f"No se ha podido guardar {destino.name}: {e}")
 
     fiable = 100 * float(pista.fiable.mean())
-    avisos = info.avisos()
-    if medida.error_zona_m > ERROR_ADMISIBLE:
+    if not medida.fiable:
         avisos.append(
             "La medida no es fiable: al comprobarla con calles que no se usaron en el ajuste, "
             f"falla más de {ERROR_ADMISIBLE} m."
@@ -87,14 +95,16 @@ def comando_pista(args: argparse.Namespace) -> int:
         "altura_m": _metros(pista.camaras[0].altura),
         "residuo_m": round(pista.residuo_m, 3),
         "error_zona_m": round(error, 3) if error < float("inf") else None,
+        "medida_fiable": medida.fiable,
         "sentido": medida.sentido,
         "fiable_pct": round(fiable, 1),
+        # u es la posición sobre la línea de calle más cercana a la cámara, no sobre cada calle.
         "zonas": [
             {
                 "calle": z.calle,
-                "inicio_m": _metros(z.inicio),
-                "centro_m": _metros(z.centro),
-                "fin_m": _metros(z.fin),
+                "inicio_u": _metros(z.inicio),
+                "centro_u": _metros(z.centro),
+                "fin_u": _metros(z.fin),
             }
             for z in medida.zonas
         ],
@@ -110,9 +120,10 @@ def comando_pista(args: argparse.Namespace) -> int:
     if datos["error_zona_m"] is None:
         print("Comprobación: no hay calles suficientes para comprobar la medida")
     else:
-        print(f"Comprobación: {100 * error:.0f} cm de error máximo en la zona")
+        print(f"Comprobación: {100 * error:.0f} cm de error máximo en las calles comprobadas")
     print(f"Zona:         se reconoce en {len(medida.zonas)} calles")
-    print(f"Guardado:     {vista.name} y {anotado.name}")
+    if guardados:
+        print(f"Guardado:     {' y '.join(guardados)}")
     for aviso in avisos:
         print(f"AVISO: {aviso}")
     return 0

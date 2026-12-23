@@ -3,7 +3,7 @@ import pytest
 from sintetico import CALLES, crear_escena, mixta, zonas_de
 
 from relevos.geometria import FormaPista
-from relevos.pista import ErrorPista, PistaMedida
+from relevos.pista import ErrorPista, Observacion, PistaMedida
 from relevos.video import info_video
 from relevos.zona import (
     Marca,
@@ -11,6 +11,7 @@ from relevos.zona import (
     buscar_marcas,
     cargar_fotos,
     crear_ortofoto,
+    exigir_calles,
     localizar_marcas,
     medir_video,
     reconocer_zonas,
@@ -65,6 +66,15 @@ def test_el_giro_desempata_si_solo_se_ven_tramos_de_20_m(sentido):
     comprobar(zonas, reales, minimo=8)
 
 
+@pytest.mark.parametrize("sentido", [1, -1])
+def test_sin_finales_ni_giro_no_se_inventa_el_sentido(sentido):
+    forma = POSTAS["curva"]
+    reales = zonas_de(forma, 0.0, 3.5, sentido)
+    marcas = [Marca(k, u) for k in range(1, 5) for u in reales[k][:2]]
+    with pytest.raises(ErrorPista, match="hacia dónde"):
+        reconocer_zonas(marcas, forma)
+
+
 def test_las_marcas_mandan_sobre_el_giro():
     forma = POSTAS["curva"]
     reales, marcas = marcas_de(forma, 3.8, 1)
@@ -95,10 +105,11 @@ def test_reconoce_aunque_la_primera_medida_falle(escala):
             assert z.centro - z.inicio == pytest.approx(20 * escala, abs=0.05)
 
 
-def test_basta_con_ver_media_zona_si_asoma_algun_final():
+def test_con_el_giro_basta_media_zona():
+    # Un único final a la vista podría ser una mancha: sin giro no se decide.
     forma = POSTAS["curva"]
     reales, marcas = marcas_de(forma, 4.0, 1, visibles=(-25, 8.0))
-    zonas = reconocer_zonas(marcas, forma)
+    zonas = reconocer_zonas(marcas, forma, sentido=1)
     comprobar(zonas, reales, minimo=9)
 
 
@@ -196,6 +207,30 @@ def test_mide_la_zona_desde_el_video(tmp_path):
     assert medida.sentido == -1
     assert medida.error_zona_m < 0.3
     assert len(medida.zonas) >= 4
+
+
+def test_rayas_que_no_son_la_zona_no_dan_una_medida_falsa(tmp_path):
+    # Con la misma proporción que la zona, pero a 17 y 8,5 m: las calles coinciden entre sí.
+    escena = crear_escena(
+        tmp_path / "e.mp4", curvatura=-1 / 37, transicion=3.0, fps=30, giro_grados=110,
+        escalon=3.5, largos=(17.0, 8.5),
+    )  # fmt: skip
+    with pytest.raises(ErrorPista, match="no encajan"):
+        medir_video(info_video(escena.ruta))
+
+
+def observaciones_en(calles, limites=(0, 1)):
+    return [Observacion(k, n, 0, (100.0, 100.0)) for k in calles for n in limites]
+
+
+@pytest.mark.parametrize("vistas", [[], observaciones_en([1]), observaciones_en(range(5), (0,))])
+def test_si_se_pierden_las_marcas_se_explica(vistas):
+    with pytest.raises(ErrorPista, match="zona"):
+        exigir_calles(vistas)
+
+
+def test_tres_calles_con_dos_limites_bastan():
+    exigir_calles(observaciones_en([0, 2, 3]))
 
 
 def test_sin_marcas_de_zona_no_hay_medida(tmp_path):

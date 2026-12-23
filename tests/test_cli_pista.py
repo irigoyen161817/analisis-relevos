@@ -1,10 +1,14 @@
 import json
 
+import numpy as np
 import pytest
 from sintetico import crear_escena
 
+from relevos import cli
 from relevos.cli import main
+from relevos.pista import PistaMedida
 from relevos.video import info_video
+from relevos.zona import Medida, Zona
 
 
 @pytest.fixture(scope="module")
@@ -22,12 +26,33 @@ def test_pista_json(escena_corta, capsys):
     datos = json.loads(capsys.readouterr().out)
     assert set(datos) == {
         "forma", "altura_m", "residuo_m", "error_zona_m", "sentido", "fiable_pct", "zonas",
+        "medida_fiable",
         "avisos",
     }  # fmt: skip
     assert datos["error_zona_m"] < 0.3
+    assert datos["medida_fiable"] is True
+    assert set(datos["zonas"][0]) == {"calle", "inicio_u", "centro_u", "fin_u"}
     assert not any("fiable" in aviso for aviso in datos["avisos"])
     assert ruta.with_suffix(".pista.png").stat().st_size > 10_000
     assert info_video(ruta.with_suffix(".pista.mp4")).fotogramas == info_video(ruta).fotogramas
+
+
+def test_si_no_se_puede_guardar_se_da_la_medida_igual(monkeypatch, tmp_path, capsys):
+    ruta = tmp_path / "v.mp4"
+    escena = crear_escena(ruta, fps=30, segundos=0.2, tamano=(320, 180))
+    pista = PistaMedida(escena.forma, escena.camaras, np.ones(6, bool), 0.01, 6, np.zeros(0))
+    medida = Medida(pista, [Zona(1, -10.0, 10.0, 20.0)], 1, 0.05, None, ["Un aviso"])
+    monkeypatch.setattr(cli, "medir_video", lambda info: medida)
+
+    def fallar(*_):
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr(cli, "dibujar_ortofoto", fallar)
+    monkeypatch.setattr(cli, "dibujar_video", fallar)
+    assert main(["pista", str(ruta), "--json"]) == 0
+    datos = json.loads(capsys.readouterr().out)
+    assert datos["error_zona_m"] == 0.05
+    assert any("disco lleno" in a for a in datos["avisos"]) and "Un aviso" in datos["avisos"]
 
 
 def test_pista_sin_lineas_devuelve_1(tmp_path, capsys):

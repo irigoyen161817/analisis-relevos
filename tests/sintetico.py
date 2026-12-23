@@ -55,7 +55,7 @@ def avanzar(forma: FormaPista, u: float, metros: float, v: float) -> float:
     return brentq(lambda w: forma.longitud(u, w, v) - metros, u - lado, u + lado)
 
 
-def zonas_de(forma: FormaPista, centro=5.0, escalon=0.0, sentido=1):
+def zonas_de(forma: FormaPista, centro=5.0, escalon=0.0, sentido=1, largos=(20.0, 10.0)):
     """Inicio, línea central y fin de la zona de cada calle, en u.
 
     `centro` es el de la calle 2 y `escalon`, lo que se adelanta cada calle.
@@ -65,9 +65,9 @@ def zonas_de(forma: FormaPista, centro=5.0, escalon=0.0, sentido=1):
         v = separacion_de_medida(forma, calle)
         medio = centro + escalon * (calle - 2)
         zonas[calle] = (
-            avanzar(forma, medio, -20.0 * sentido, v),
+            avanzar(forma, medio, -largos[0] * sentido, v),
             medio,
-            avanzar(forma, medio, 10.0 * sentido, v),
+            avanzar(forma, medio, largos[1] * sentido, v),
         )
     return zonas
 
@@ -210,11 +210,12 @@ def crear_escena(
     color_zona=AMARILLO,
     ajenas=(),
     recta_despues=True,
+    largos=(20.0, 10.0),
 ) -> Escena:
     ruta = Path(ruta)
     rng = np.random.default_rng(1)
     forma = mixta(distancia, curvatura, transicion, recta_despues)
-    limites = zonas_de(forma, centro, escalon, sentido)
+    limites = zonas_de(forma, centro, escalon, sentido, largos)
     mundo = _Mundo(forma, limites if zonas else {}, color_pista, lineas, color_zona, ajenas)
     n = round(fps * segundos)
     t = np.linspace(0, 1, n)

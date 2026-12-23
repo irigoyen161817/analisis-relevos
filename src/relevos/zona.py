@@ -5,7 +5,7 @@ proporción identifica las marcas y el sentido de carrera sin suponer su color n
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
@@ -16,6 +16,7 @@ from relevos.camara import estimar_giro, fotogramas_clave, leer_fotogramas
 from relevos.geometria import ANCHO_CALLE, FormaPista
 from relevos.lineas import detectar_puntos
 from relevos.pista import (
+    RESIDUO_MAXIMO,
     ErrorPista,
     Observacion,
     PistaMedida,
@@ -49,6 +50,8 @@ A_CENTRO, A_FIN = 20.0, 10.0
 CALLES_MINIMAS = 3
 # Metros que puede fallar la zona para dar la medida por buena.
 ERROR_ADMISIBLE = 0.3
+# Si al imponer las marcas las líneas de calle encajan bastante peor, no eran las de la zona.
+EMPEORA_MAXIMO, RESIDUO_TOLERADO = 1.8, 0.06
 ESCALAS = np.arange(0.75, 1.36, 0.025)
 # Lo que puede apartarse una marca de su sitio antes y después de afinar la hipótesis.
 HOLGURA, HOLGURA_FINAL = 1.0, 0.6
@@ -94,9 +97,11 @@ def reconocer_zonas(marcas: list[Marca], forma: FormaPista, sentido: int = 0) ->
     calles = np.array([m.calle for m in marcas], float)
     s = np.array([forma.longitud(0.0, m.u, separacion_de_medida(forma, m.calle)) for m in marcas])
 
+    sin_giro = sentido == 0
     # Las marcas nítidas pesan más, sin que una sola decida.
     peso = np.clip([m.fuerza / 10 for m in marcas], 0.3, 1.0)
-    mejor, puntos = None, -np.inf
+    mejor = {1: None, -1: None}
+    puntos = {1: -np.inf, -1: -np.inf}
     for i in range(len(marcas)):
         for j in range(len(marcas)):
             salto = calles[j] - calles[i]
@@ -109,13 +114,14 @@ def reconocer_zonas(marcas: list[Marca], forma: FormaPista, sentido: int = 0) ->
                 for escala in ESCALAS:
                     papel, resto = _papeles(relativo, escala)
                     nota = _nota(calles, papel, resto, peso)
-                    nota += VENTAJA_GIRO * (lado == sentido)
-                    if nota > puntos:
-                        mejor, puntos = (lado, escala, centros), nota
-    if mejor is None:
+                    if nota > puntos[lado]:
+                        mejor[lado], puntos[lado] = (escala, centros), nota
+    if max(puntos.values()) == -np.inf:
         return []
-
-    sentido, escala, centros = mejor
+    dudoso = abs(puntos[1] - puntos[-1]) < VENTAJA_GIRO
+    if not dudoso or sentido == 0:
+        sentido = max(puntos, key=puntos.get)
+    escala, centros = mejor[sentido]
     papel, resto = _papeles((s - centros) * sentido, escala)
     for _ in range(3):
         dentro = _unicas(calles, papel, resto, HOLGURA)
@@ -148,6 +154,11 @@ def reconocer_zonas(marcas: list[Marca], forma: FormaPista, sentido: int = 0) ->
         return []
     if np.median([marcas[n].fuerza for n in np.nonzero(dentro)[0]]) < FUERZA_ZONA:
         return []
+    if dudoso and sin_giro:
+        raise ErrorPista(
+            "No se sabe hacia dónde se corre: solo se ven el inicio y la línea central de la zona, "
+            "y el móvil apenas gira."
+        )
     return zonas
 
 
@@ -230,6 +241,11 @@ class Medida:
     error_zona_m: float
     """Mayor fallo de los 20, 10 y 30 m en calles que no se usaron para ajustar."""
     ortofoto: Ortofoto
+    avisos: list[str] = field(default_factory=list)
+
+    @property
+    def fiable(self) -> bool:
+        return self.error_zona_m <= ERROR_ADMISIBLE
 
 
 def cargar_fotos(info: InfoVideo, indices: Iterable[int]) -> Fotos:
@@ -365,6 +381,31 @@ def localizar_marcas(
     return observaciones
 
 
+def exigir_calles(observaciones: list[Observacion]) -> None:
+    """Comprueba que se han localizado marcas suficientes para ajustar y para comprobar."""
+    limites: dict[int, set[int]] = {}
+    for o in observaciones:
+        limites.setdefault(o.calle, set()).add(o.limite)
+    if sum(len(v) >= 2 for v in limites.values()) < CALLES_MINIMAS:
+        raise ErrorPista(
+            "Las marcas de la zona de entrega no se ven con claridad en al menos "
+            f"{CALLES_MINIMAS} calles: no se puede medir en metros."
+        )
+
+
+def _exigir_encaje(pista: PistaMedida, inicial: PistaMedida) -> None:
+    """Rechaza marcas que obligan a separar la pista de sus líneas de calle.
+
+    Que las calles coincidan entre sí no basta: todas pueden llevar la misma distancia falsa.
+    """
+    limite = min(RESIDUO_MAXIMO, max(RESIDUO_TOLERADO, EMPEORA_MAXIMO * inicial.residuo_m))
+    if pista.residuo_m > limite:
+        raise ErrorPista(
+            "Las marcas encontradas no encajan con las líneas de calle: no parecen las de la zona "
+            "de entrega."
+        )
+
+
 def _sentido_del_giro(pista: PistaMedida) -> int:
     """Quien graba sigue a los atletas: si gira a la derecha, corren hacia u positivo."""
     frentes = np.array([c.rotacion[2] for c in pista.camaras])
@@ -404,28 +445,46 @@ def medir_video(info: InfoVideo) -> Medida:
     pista = inicial = ajustar_pista(giro, puntos, tamano)
 
     observaciones: list[Observacion] = []
-    for vuelta in range(VUELTAS):
+    for vuelta in range(VUELTAS + 1):
         orto = crear_ortofoto(fotos, pista)
-        zonas = reconocer_zonas(buscar_marcas(orto), pista.forma, _sentido_del_giro(pista))
+        marcas = buscar_marcas(orto)
+        giro_movil = _sentido_del_giro(pista)
+        zonas = reconocer_zonas(marcas, pista.forma, giro_movil)
         if not zonas:
             raise ErrorPista(
                 "No se reconocen las marcas de la zona de entrega en al menos "
                 f"{CALLES_MINIMAS} calles: sin ellas no se puede medir en metros."
             )
+        # La última vuelta solo pone al día la vista y las zonas con la pista definitiva.
+        if vuelta == VUELTAS:
+            break
         antes = {(o.calle, o.limite) for o in observaciones}
         observaciones = localizar_marcas(fotos, pista, zonas)
+        exigir_calles(observaciones)
         if vuelta and {(o.calle, o.limite) for o in observaciones} == antes:
             break
         pista = ajustar_con_marcas(pista, giro, puntos, tamano, observaciones)
+    _exigir_encaje(pista, inicial)
 
-    lados = [np.sign(b - a) for z in zonas for a, b in _seguidos(z)]
+    sentido = _sentido_de(zonas)
+    avisos = []
+    if giro_movil and _sentido_de(reconocer_zonas(marcas, pista.forma, -giro_movil)) != sentido:
+        avisos.append(
+            "El sentido de carrera se ha deducido del giro del móvil, porque no se ve bien el "
+            "final de la zona."
+        )
     return Medida(
         pista=pista,
         zonas=zonas,
-        sentido=int(np.sign(np.sum(lados))),
+        sentido=sentido,
         error_zona_m=_comprobar(pista, inicial, giro, puntos, tamano, observaciones),
         ortofoto=orto,
+        avisos=avisos,
     )
+
+
+def _sentido_de(zonas: list[Zona]) -> int:
+    return int(np.sign(sum(np.sign(b - a) for z in zonas for a, b in _seguidos(z))))
 
 
 def _seguidos(zona: Zona) -> list[tuple[float, float]]:

@@ -111,6 +111,8 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   la zona: la línea central está a 20 m del inicio y a 10 m del final. Se ajusta con unas calles y se
   comprueba con las demás. El lado de 20 m da el sentido de carrera. Vale para cualquiera de las tres
   postas: no se supone el lugar, ni el color o la forma de las marcas.
+  Si al imponer las marcas las líneas de calle encajan bastante peor, no eran las de la zona y no hay
+  medida. Tampoco la hay si no se puede saber el sentido.
 - **Motivo**: con solo el ancho de calle, un vídeo grabado a 15 m daba distancias un 20-40 % largas.
 - **Descartado**: homografía por tramos con platillos; usar la altura de los atletas como escala, que
   queda solo para decir «acercar» o «alejar» cuando no se vean las líneas.
@@ -197,6 +199,7 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Parte mínima del vídeo con giro fiable | La mitad | D-02, `camara.py` |
 | Ancho de calle | 1,22 m | D-04 |
 | Longitud de la zona | 30 m, con la línea central a 20 m del inicio | D-04 |
+| Desajuste admisible de las líneas con las marcas | 0,06 m o 1,8 veces el inicial, y nunca más de 0,15 m | D-04, `zona.py` |
 | Error admisible al medir la zona | 0,3 m | Control de precisión de F3 |
 | Punto del pase objetivo (`L`) | 20 m | D-08 |
 | Zona objetivo del pase | 15-20 m | D-09 |
