@@ -105,10 +105,11 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 #54
 
 - **Decisión**: un solo ajuste con las líneas de todo el vídeo da la posición de la cámara y la forma
-  de la pista (recta, arco o arco que pasa a recta). La escala sale del ancho de calle, 1,22 m. Los
-  30 m de la zona no fijan la escala: sirven para comprobarla.
-- **Motivo**: las líneas de calle están en cualquier pista. Una distancia conocida que no se usa en el
-  ajuste delata los errores sin que nadie los revise.
+  de la pista (tramos rectos y curvos). La escala sale del ancho de calle, 1,22 m, y de las marcas de
+  la zona: la línea central está a 20 m del inicio y a 10 m del final. Se ajusta con unas calles y se
+  comprueba con las demás. El lado de 20 m da el sentido de carrera. Vale para cualquiera de las tres
+  postas: no se supone el lugar, ni el color o la forma de las marcas.
+- **Motivo**: con solo el ancho de calle, un vídeo grabado a 15 m daba distancias un 20-40 % largas.
 - **Descartado**: homografía por tramos con platillos; usar la altura de los atletas como escala, que
   queda solo para decir «acercar» o «alejar» cuando no se vean las líneas.
 
@@ -193,7 +194,7 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Error máximo del giro para ser fiable | 2 px, con la imagen a 1280 px de ancho | D-02, `camara.py` |
 | Parte mínima del vídeo con giro fiable | La mitad | D-02, `camara.py` |
 | Ancho de calle | 1,22 m | D-04 |
-| Longitud de la zona | 30 m | D-04 |
+| Longitud de la zona | 30 m, con la línea central a 20 m del inicio | D-04 |
 | Error admisible al medir la zona | 0,3 m | Control de precisión de F3 |
 | Punto del pase objetivo (`L`) | 20 m | D-08 |
 | Zona objetivo del pase | 15-20 m | D-09 |
@@ -205,7 +206,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 ## 5. Preguntas abiertas
 
 - ¿Se mide la zona con 0,3 m de error o menos en los vídeos reales? (#54)
-- ¿Las marcas amarillas de la pista de pruebas son los límites de la zona de 4x100? (#54)
 - ¿Cuánto falsea las medidas que quien graba se desplace despacio? En un vídeo sintético, moverse 1 m
   en 4 s no se detecta y da 0,6° de error en el giro. (#54)
 - ¿Qué objeto es la marca de salida en cada vídeo, y a cuántos pies estaba? (#7, #24)
@@ -226,3 +226,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-23** — Giro de la cámara con el fondo (#53). La revisión encuentra que un corte del fondo
   de 0,5 s dejaba el resto del vídeo mal girado y marcado como fiable; ahora solo se usa la parte más
   larga (D-02).
+- **2026-12-23** — Primer control de precisión (#54): el giro de la cámara es fiable, pero el ancho de
+  calle no basta para medir a lo largo. El usuario aprueba usar los 20 y 10 m de la línea central, y
+  recuerda que el vídeo puede ser de cualquier posta (D-04).

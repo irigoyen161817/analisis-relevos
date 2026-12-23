@@ -58,10 +58,11 @@ mensaje a stderr y código 1. Las salidas `--json` usan `ensure_ascii=False, all
   devuelve como avisos en `avisos()`, no como error.
 
 Diseño previsto: `camara.py` (rotación y focal de cada fotograma con el fondo), `lineas.py` y
-`pista.py` (un solo ajuste de la pista a las líneas de calle, con escala por el ancho de 1,22 m),
+`pista.py` (un solo ajuste de la pista a las líneas de calle, con escala por el ancho de 1,22 m
+y las marcas de zona a 20 y 10 m de la línea central),
 `zona.py` (vista cenital y límites de la zona), `atletas.py` (YOLO-pose y trayectorias),
-`eventos.py` (marca, arranque y pase) y `marca.py` (cuánto moverla). Los 30 m de la zona comprueban la
-escala, nunca la fijan. El detalle está en D-02 a D-10.
+`eventos.py` (marca, arranque y pase) y `marca.py` (cuánto moverla). El vídeo
+puede ser de cualquier posta: no suponer el lugar ni la forma. El detalle está en D-02 a D-10.
 
 Tests con vídeos sintéticos generados en el propio test (`cv2.VideoWriter`, mp4v) y datos
 sintéticos; no hay vídeos reales en el repo. Los tests con vídeos de `data/` se omiten si no existen.
