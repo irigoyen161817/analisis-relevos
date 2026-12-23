@@ -31,7 +31,7 @@ Formato del mensaje: `[#<issue>] <descripción corta>`, en imperativo y sin punt
 
 ```
 [#4] Mostrar los fps reales del vídeo
-[#10] Calcular el error de reproyección por platillo
+[#53] Calcular el giro de la cámara con el fondo
 ```
 
 El hook `commit-msg` de pre-commit rechaza los mensajes que no siguen el formato

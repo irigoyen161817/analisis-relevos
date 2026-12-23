@@ -13,7 +13,8 @@ y sin preparar la pista. Estos consejos no son obligatorios, pero mejoran la med
 - **Que se vea al que llega** cuando pasa por la marca, además del receptor.
 - No uses el zoom durante el vídeo ni cambies de lente.
 - En horizontal, y mejor con el sol a la espalda o de lado.
-- Desde un sitio elevado, como la grada, se mide mejor que a ras de pista.
+- Desde un sitio algo elevado, como las primeras filas de la grada, se mide mejor que a ras de pista.
+  No subas a más de 8 m sobre la pista: el programa no busca alturas mayores.
 
 ## 2. Ajustes del iPhone
 
@@ -37,7 +38,9 @@ Si recuerdas a cuántos pies estaba la marca, apúntalo aparte: el programa no l
 para comprobar si acierta.
 
 Para dar el resultado en pies del atleta hace falta la longitud de su pie. Sin ella se usan pies de
-30 cm. Se puede guardar en `data/atletas.csv` ([plantilla](plantillas/atletas.csv)).
+30 cm. Se indicará con `--pie` al usar `relevos analizar`, que aún no existe. El programa no sabe quién
+es cada atleta; para no volver a medirlos, apunta sus pies en `data/atletas.csv`
+([plantilla](plantillas/atletas.csv)).
 
 ## 4. Privacidad
 

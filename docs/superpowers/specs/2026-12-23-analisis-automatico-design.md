@@ -152,7 +152,7 @@ El cálculo supone que el receptor repetirá la misma salida. Por eso:
   Si es negativo o mayor de 0,4 s **(propuesta, por ajustar)**, el fallo es de la salida. El programa
   lo dice y recomienda repetir sin mover la marca.
 - **Marca no identificada**: da el cambio y avisa de que solo vale si el receptor salió a tiempo.
-- **El receptor frena antes del pase**: no hay cifra, solo la dirección.
+- **El receptor frena antes del pase**: no hay cifra; como mucho, la dirección (§5.7).
 
 El margen de error combina el de la posición, el de la velocidad y el de medio fotograma en el
 arranque. La cifra se redondea a medio pie. El pie vale 30 cm salvo que se indique otro.
@@ -178,11 +178,18 @@ de pase, mirar atrás y el tipo de pase quedan para más adelante.
 
 | Situación | Salida |
 |---|---|
-| Pista medida y margen de hasta 1,5 pies **(propuesta)** | Cifra con margen |
-| Margen mayor, o el receptor frena | «Acercar» o «alejar», y el motivo |
+| Margen de hasta 1,5 pies **(propuesta)** y cambio mayor que el margen | Cifra con margen |
+| Margen de hasta 1,5 pies y cambio que no lo supera | «No muevas la marca» |
+| Margen de más de 1,5 pies y cambio mayor que el margen | «Acercar» o «alejar», y el motivo |
+| Margen de más de 1,5 pies y cambio que no lo supera | «No concluyente», y el motivo |
+| El receptor frena | «Acercar» o «alejar» si el cambio supera el margen; si no, «no concluyente» |
 | Pista no medida | Tiempos, y la dirección si la escala por altura la deja clara |
-| El cambio es menor que su margen | «No muevas la marca» |
 | No se encuentran los dos atletas | Error con el motivo |
+
+Si el receptor frena, su fila manda sobre las cuatro primeras.
+
+Si el cambio no supera su margen, no se sabe ni hacia dónde mover la marca. Con un margen pequeño eso
+indica que está casi en su sitio; con uno grande, que el vídeo no permite decidir.
 
 ## 6. Salida
 

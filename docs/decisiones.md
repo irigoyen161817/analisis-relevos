@@ -121,11 +121,11 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 - **Motivo**: con el móvil en mano, ninguna calibración vale para dos vídeos.
 
 ### D-06 · Resultados junto al vídeo
-#21, #28
+#21, #25, #26, #28
 
-- **Decisión**: cada análisis guarda `<nombre>.resultado.json` y `<nombre>.anotado.mp4` al lado del
-  vídeo, dentro de `data/`. Cuando haya historial, la pareja saldrá de la subcarpeta
-  (`ATL1-ATL2` quiere decir que ATL1 entrega a ATL2).
+- **Decisión**: cada análisis guarda `<nombre>.resultado.json`, `<nombre>.anotado.mp4` y
+  `<nombre>.velocidad.png` al lado del vídeo, dentro de `data/`. Cuando haya historial, la pareja
+  saldrá de la subcarpeta (`ATL1-ATL2` quiere decir que ATL1 entrega a ATL2).
 - **Descartado**: SQLite para el historial.
 
 ### D-07 · Eventos automáticos
@@ -152,10 +152,14 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 
 - **Decisión**: si el receptor arrancó antes de que el que llega pisara la marca, o más de 0,4 s
   después, el fallo es de la salida y se recomienda repetir sin mover la marca. Si frenó antes del
-  pase, se da solo la dirección. Con un margen mayor de 1,5 pies tampoco hay cifra. Debajo de la
-  recomendación van el tiempo del testigo en la zona, las velocidades, la velocidad perdida, el punto
-  del pase, los metros libres, la reacción, la aceleración del receptor y la duración del pase.
-- **Motivo**: mover la marca tras una mala salida empeora el siguiente intento.
+  pase, o si el margen pasa de 1,5 pies, no hay cifra: se da la dirección si el cambio supera su
+  margen y, si no, el resultado es «no concluyente». Si no frenó y el margen es de hasta 1,5 pies,
+  un cambio que no lo supera significa «no muevas la marca». Si no se identifica la marca, la
+  recomendación avisa de que solo vale si el receptor salió a tiempo. Debajo de la recomendación van
+  el tiempo del testigo en la zona, las velocidades, la velocidad perdida, el punto del pase, los
+  metros libres, la reacción, la aceleración del receptor y la duración del pase.
+- **Motivo**: mover la marca tras una mala salida empeora el siguiente intento. Cuando el margen es
+  mayor que el cambio, ni la dirección es segura.
 
 ### D-10 · Detección de atletas con YOLO-pose
 #22, #23
@@ -242,3 +246,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   clics, automático desde el principio. La respuesta pasa a ser cuánto mover la marca. Se reescriben
   D-01 a D-05 y D-07 a D-10, y se ajusta D-06. Las líneas anteriores de la bitácora describen el
   enfoque con rejilla.
+- **2026-12-23** — Revisión de la PR de #52: D-09 y la spec separan «no muevas la marca» de «no
+  concluyente», según el margen, y D-09 recoge el aviso cuando no se identifica la marca. D-06 añade
+  la gráfica de velocidad.
