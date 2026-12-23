@@ -6,16 +6,19 @@ from sintetico import CALLES, crear_escena
 from relevos.geometria import ANCHO_CALLE
 from relevos.lineas import detectar_puntos
 
+COLORES = {"azul": (150, 110, 70), "roja": (50, 60, 170), "gris": (90, 90, 90)}
+
 
 @pytest.fixture(
     scope="module",
-    params=[(150, 110, 70), (50, 60, 170), (90, 90, 90)],
-    ids=["azul", "roja", "gris"],
+    params=[pytest.param(c, marks=pytest.mark.xdist_group(f"pista {c}")) for c in COLORES],
 )
 def toma(request, tmp_path_factory):
     """Un fotograma central y su cámara, en pistas de tres colores."""
     ruta = tmp_path_factory.mktemp("lineas") / "e.mp4"
-    escena = crear_escena(ruta, fps=30, segundos=0.4, color_pista=request.param, zonas=False)
+    escena = crear_escena(
+        ruta, fps=30, segundos=0.4, color_pista=COLORES[request.param], zonas=False
+    )
     captura = cv2.VideoCapture(str(ruta))
     for _ in range(6):
         _, imagen = captura.read()

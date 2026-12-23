@@ -70,7 +70,7 @@ pre-commit install
 ```
 
 A partir de ahí, cada `git commit` pasa ruff (lint y formato) y bloquea ficheros grandes
-como vídeos, y cada `git push` ejecuta los tests. Para pasarlos a mano sobre todo el repo:
+como vídeos, y cada `git push` ejecuta los tests rápidos. Para pasarlos a mano sobre todo el repo:
 `pre-commit run --all-files`.
 
 Comandos sueltos:
@@ -78,7 +78,8 @@ Comandos sueltos:
 ```bash
 ruff check .
 ruff format .
-pytest
+pytest -n 4 -m "not lento"   # los rápidos
+pytest -n 6                  # todos; tardan varios minutos
 ```
 
 El trabajo se organiza con issues, milestones (una por fase de la hoja de ruta) y PRs.

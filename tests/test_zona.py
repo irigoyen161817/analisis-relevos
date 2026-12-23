@@ -208,7 +208,12 @@ def test_marcas_sueltas_no_son_una_zona():
     assert reconocer_zonas(marcas, POSTAS["recta"]) == []
 
 
-@pytest.fixture(scope="module", params=["amarilla", "blanca"])
+def en_un_proceso(color):
+    """Los tests de cada color van juntos, para no generar la vista varias veces."""
+    return pytest.param(color, marks=pytest.mark.xdist_group(f"vista {color}"))
+
+
+@pytest.fixture(scope="module", params=[en_un_proceso("amarilla"), en_un_proceso("blanca")])
 def vista(request, tmp_path_factory):
     """Vista cenital con la cámara conocida: aquí solo se prueba la detección."""
     color = {"amarilla": (40, 200, 235), "blanca": (235, 235, 235)}[request.param]
@@ -237,6 +242,7 @@ def marcas_visibles(escena, orto):
     return visibles
 
 
+@pytest.mark.lento
 def test_encuentra_las_marcas_de_cada_calle(vista):
     escena, _, _, orto = vista
     marcas = buscar_marcas(orto)
@@ -248,6 +254,7 @@ def test_encuentra_las_marcas_de_cada_calle(vista):
     assert np.mean(halladas) >= 0.8
 
 
+@pytest.mark.lento
 def test_ni_los_atletas_ni_las_lineas_de_calle_son_marcas(vista):
     escena, _, _, orto = vista
     falsas = [
@@ -259,6 +266,7 @@ def test_ni_los_atletas_ni_las_lineas_de_calle_son_marcas(vista):
     assert all(m.fuerza < 8 for m in falsas)
 
 
+@pytest.mark.lento
 def test_localiza_cada_marca_en_varios_fotogramas(vista):
     escena, fotos, pista, _ = vista
     zonas = [Zona(k, *[u if abs(u) < 15 else None for u in z]) for k, z in escena.zonas.items()]
@@ -272,6 +280,7 @@ def test_localiza_cada_marca_en_varios_fotogramas(vista):
     assert np.percentile(np.abs(errores), 90) < 0.12
 
 
+@pytest.mark.lento
 def test_mide_la_zona_desde_el_video(tmp_path):
     escena = crear_escena(
         tmp_path / "e.mp4", curvatura=-1 / 37, transicion=3.0, fps=30, giro_grados=110,
@@ -284,6 +293,7 @@ def test_mide_la_zona_desde_el_video(tmp_path):
     comprobar(medida.zonas, escena.zonas, minimo=9, margen=0.15)
 
 
+@pytest.mark.lento
 def test_marcas_antiguas_sin_linea_central_no_invierten_la_zona(tmp_path):
     forma = mixta(6.0, -1 / 37, 3.0)
     escena = crear_escena(
@@ -294,6 +304,7 @@ def test_marcas_antiguas_sin_linea_central_no_invierten_la_zona(tmp_path):
         medir_video(info_video(escena.ruta))
 
 
+@pytest.mark.lento
 def test_no_se_da_la_zona_de_una_calle_mal_pintada(tmp_path):
     forma = mixta(6.0, -1 / 37, 3.0)
     pintadas = zonas_de(forma, 5.0, 3.5)
@@ -309,6 +320,7 @@ def test_no_se_da_la_zona_de_una_calle_mal_pintada(tmp_path):
     comprobar(medida.zonas, escena.zonas, minimo=8, margen=0.15)
 
 
+@pytest.mark.lento
 def test_rayas_que_no_son_la_zona_no_dan_una_medida_falsa(tmp_path):
     # Con la misma proporción que la zona, pero a 17 y 8,5 m: las calles coinciden entre sí.
     escena = crear_escena(
@@ -333,6 +345,7 @@ def test_tres_calles_con_dos_limites_bastan():
     exigir_calles(observaciones_en([0, 2, 3]))
 
 
+@pytest.mark.lento
 def test_sin_marcas_de_zona_no_hay_medida(tmp_path):
     ruta = tmp_path / "e.mp4"
     escena = crear_escena(ruta, fps=30, segundos=1.5, zonas=False)

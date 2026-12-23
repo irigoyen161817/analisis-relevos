@@ -94,6 +94,6 @@ def test_sobre_el_horizonte_es_nan(camara):
 
 
 def test_escena_se_lee_con_info_video(tmp_path):
-    escena = crear_escena(tmp_path / "e.mp4")
-    assert info_video(escena.ruta).fotogramas == 120
-    assert len(escena.camaras) == 120
+    escena = crear_escena(tmp_path / "e.mp4", segundos=0.2)
+    assert info_video(escena.ruta).fotogramas == 12
+    assert len(escena.camaras) == 12

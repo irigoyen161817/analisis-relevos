@@ -23,8 +23,8 @@ repos:
     hooks:
       # Usa el python del PATH: hay que hacer push con el venv activado.
       - id: pytest
-        name: pytest (requiere el venv activado)
-        entry: python -m pytest -q
+        name: tests rápidos (requiere el venv activado)
+        entry: python -m pytest -q -n 4 -m "not lento"
         language: system
         pass_filenames: false
         always_run: true

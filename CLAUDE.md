@@ -31,7 +31,8 @@ pip install -e ".[dev]"                          # extra [deteccion] = ultralyti
 pre-commit install                               # instala hooks pre-commit, commit-msg y pre-push
 
 ruff check . && ruff format --check .
-pytest                                           # todos los tests
+pytest -n 4 -m "not lento"                       # tests rápidos, los del hook de push (~30 s)
+pytest -n 6                                      # todos, repartidos en 6 procesos
 pytest tests/test_video.py::test_nombre -q       # un solo test
 pre-commit run --all-files
 
@@ -40,9 +41,11 @@ relevos pista VIDEO [--json]                     # mide la pista y la zona (tard
 RELEVOS_REALES=1 pytest tests/test_reales.py -s  # con los vídeos y anotaciones de data/
 ```
 
-El hook de pre-push ejecuta `python -m pytest` con `language: system`: necesita el venv en el
+El hook de pre-push ejecuta los tests rápidos con `language: system`: necesita el venv en el
 PATH, o falla con «No module named pytest». La CI (`.github/workflows/ci.yml`) repite ruff y
-pytest en Python 3.10–3.12.
+los rápidos en Python 3.10–3.12, y pasa los lentos en 3.12. Un test que genera un vídeo o repite el
+ajuste completo de la pista lleva `@pytest.mark.lento`; antes de abrir una PR que toque la medida,
+pásalos todos en local.
 
 ## Arquitectura
 
