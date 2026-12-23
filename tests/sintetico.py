@@ -34,9 +34,17 @@ class Escena:
     """Calle por la que corren los atletas."""
 
 
+def mixta(distancia, curvatura, transicion=None, recta_despues=True) -> FormaPista:
+    """Pista de una sola curvatura, o curva y recta que se juntan en `transicion`."""
+    if transicion is None:
+        return FormaPista(distancia, (curvatura,))
+    orden = (curvatura, 0.0) if recta_despues else (0.0, curvatura)
+    return FormaPista(distancia, orden, (transicion,))
+
+
 def separacion_de_medida(forma: FormaPista, calle: int) -> float:
     """v a la que se mide la longitud de una calle: a 20 cm de su línea interior."""
-    if forma.curvatura > 0:
+    if forma.lado_interior() > 0:
         return (calle + 1) * ANCHO_CALLE - 0.20
     return calle * ANCHO_CALLE + 0.20
 
@@ -180,7 +188,7 @@ def crear_escena(
 ) -> Escena:
     ruta = Path(ruta)
     rng = np.random.default_rng(1)
-    forma = FormaPista(distancia, curvatura, transicion)
+    forma = mixta(distancia, curvatura, transicion)
     limites = zonas_de(forma)
     mundo = _Mundo(forma, limites if zonas else {}, color_pista, lineas)
     n = round(fps * segundos)

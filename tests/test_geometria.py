@@ -1,6 +1,8 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
-from sintetico import crear_escena
+from sintetico import crear_escena, mixta
 
 from relevos.geometria import Camara, FormaPista, rotacion_mirando
 from relevos.video import info_video
@@ -15,13 +17,14 @@ def camara():
 @pytest.mark.parametrize(
     "forma",
     [
-        FormaPista(12, 0.0, None),
-        FormaPista(12, 1 / 40, None),
-        FormaPista(12, -1 / 40, None),
-        FormaPista(12, 1 / 40, 5.0),
-        FormaPista(12, 1 / 40, -5.0),
-        FormaPista(12, 1 / 40, -5.0, recta_despues=False),
-        FormaPista(12, 1 / 40, 5.0, recta_despues=False),
+        mixta(12, 0.0, None),
+        mixta(12, 1 / 40, None),
+        mixta(12, -1 / 40, None),
+        mixta(12, 1 / 40, 5.0),
+        mixta(12, 1 / 40, -5.0),
+        mixta(12, 1 / 40, -5.0, recta_despues=False),
+        mixta(12, 1 / 40, 5.0, recta_despues=False),
+        FormaPista(12, (1 / 27, 1 / 40, 1 / 27, 0.0), (-9.0, 2.0, 11.0)),
     ],
 )
 def test_ida_y_vuelta_pista(forma):
@@ -31,26 +34,48 @@ def test_ida_y_vuelta_pista(forma):
 
 def test_la_curva_se_acerca_a_su_centro():
     # Con el centro al otro lado de la línea, los extremos quedan más lejos de la cámara.
-    x, y = FormaPista(12, 1 / 40, None).a_mundo(np.array([[20.0, 0.0]]))[0]
+    x, y = mixta(12, 1 / 40, None).a_mundo(np.array([[20.0, 0.0]]))[0]
     assert x == pytest.approx(40 * np.sin(0.5))
     assert y == pytest.approx(12 + 40 * (1 - np.cos(0.5)))
 
 
 def test_longitud_en_curva_depende_de_la_calle():
-    forma = FormaPista(12, 1 / 40, None)
+    forma = mixta(12, 1 / 40, None)
     assert forma.longitud(0, 30, 0) == pytest.approx(30)
     assert forma.longitud(0, 30, 4) == pytest.approx(27)
 
 
 def test_longitud_solo_se_acorta_en_el_tramo_curvo():
-    forma = FormaPista(12, 1 / 40, 10.0)
+    forma = mixta(12, 1 / 40, 10.0)
     assert forma.longitud(0, 30, 4) == pytest.approx(10 * 0.9 + 20)
+
+
+def test_desplazar_no_cambia_la_pista():
+    forma = FormaPista(12, (1 / 27, 1 / 40, 0.0), (-9.0, 11.0))
+    movida = forma.desplazar(2.44)
+    xy = forma.a_mundo(np.array([[-20, 3.0], [0, 3.0], [15, 3.0]]))
+    assert np.allclose(movida.a_pista(xy)[:, 1], 3.0 - 2.44)
+    assert np.allclose(movida.a_mundo(movida.a_pista(xy)), xy)
 
 
 def test_ida_y_vuelta_camara(camara):
     suelo = np.array([[0, 12], [5, 14], [8, 20], [-1, 9]], float)
     xyz = np.column_stack([suelo, np.zeros(len(suelo))])
     assert np.allclose(camara.al_suelo(camara.proyectar(xyz)), suelo, atol=1e-6)
+
+
+def test_camara_fuera_del_origen(camara):
+    movida = replace(camara, posicion=(0.4, -0.3))
+    suelo = np.array([[0, 12], [5, 14]], float)
+    xyz = np.column_stack([suelo, np.zeros(2)])
+    assert np.allclose(movida.al_suelo(movida.proyectar(xyz)), suelo, atol=1e-6)
+    assert not np.allclose(movida.proyectar(xyz), camara.proyectar(xyz), atol=1)
+
+
+def test_ida_y_vuelta_con_peralte(camara):
+    forma = FormaPista(8, (-1 / 37, 0.0), (6.0,), peralte=0.01)
+    uv = np.array([[0, 0], [5, 3.0], [9, 6.0], [2, 7.0]], float)
+    assert np.allclose(camara.a_pista(forma, camara.ver(forma, uv)), uv, atol=0.01)
 
 
 def test_orientacion_de_la_imagen():
