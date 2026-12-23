@@ -48,7 +48,9 @@ directo y página web o aplicación móvil.
   [spec](superpowers/specs/2026-12-23-analisis-automatico-design.md).
 - **En curso**: F3 Cámara y pista, con su
   [plan](superpowers/plans/2026-12-23-camara-y-pista.md). Termina con un control de precisión: si la
-  pista no se mide con el error previsto en los vídeos reales, se para y se replantea.
+  pista no se mide con el error previsto en los vídeos reales, se para y se replantea. El giro de la
+  cámara (#53) está hecho: en los dos vídeos reales, el 100 % de los fotogramas es fiable y el error
+  mediano es de 0,34 y 0,28 px (con la imagen a 1280 px de ancho).
 - **Vídeos**: hay dos en `data/`, grabados con el móvil en mano (720p a 60 fps y 4K a 30 fps).
 
 ## 2. Hoja de ruta
@@ -82,7 +84,9 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 #7, #52, #53
 
 - **Decisión**: quien graba sigue a los atletas girando el móvil desde un punto casi fijo. El giro de
-  cada fotograma se calcula con el fondo; los tramos en que falla se marcan como no fiables. Se
+  cada fotograma se calcula con el fondo; los tramos en que falla se marcan como no fiables. Si el
+  fondo se pierde y el vídeo queda partido, solo se usa la parte más larga, porque no se sabe cuánto
+  giró la cámara entre una y otra. Si esa parte no llega a la mitad del vídeo, no hay medida. Se
   recomiendan 60 fps, pero un vídeo a 30 se analiza con aviso y más margen. En el código se usan
   siempre las marcas de tiempo reales (`InfoVideo.timestamps`), nunca `índice / fps`.
 - **Motivo**: a 30 fps, el que llega avanza cerca de un pie por fotograma. Los móviles graban con
@@ -184,6 +188,10 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Parámetro | Valor | Dónde / por qué |
 |---|---|---|
 | Frecuencia de grabación | 60 fps recomendados (aviso si < 50 fps reales) | D-02, `video.py` |
+| Fotogramas con los que se calcula el giro | Uno cada 1/15 s, emparejado con el 1.º, 2.º y 5.º siguientes | D-02, `camara.py` |
+| Parejas de puntos mínimas entre dos fotogramas | 80 | D-02, `camara.py` |
+| Error máximo del giro para ser fiable | 2 px, con la imagen a 1280 px de ancho | D-02, `camara.py` |
+| Parte mínima del vídeo con giro fiable | La mitad | D-02, `camara.py` |
 | Ancho de calle | 1,22 m | D-04 |
 | Longitud de la zona | 30 m | D-04 |
 | Error admisible al medir la zona | 0,3 m | Control de precisión de F3 |
@@ -198,6 +206,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 
 - ¿Se mide la zona con 0,3 m de error o menos en los vídeos reales? (#54)
 - ¿Las marcas amarillas de la pista de pruebas son los límites de la zona de 4x100? (#54)
+- ¿Cuánto falsea las medidas que quien graba se desplace despacio? En un vídeo sintético, moverse 1 m
+  en 4 s no se detecta y da 0,6° de error en el giro. (#54)
 - ¿Qué objeto es la marca de salida en cada vídeo, y a cuántos pies estaba? (#7, #24)
 - ¿Aguanta el seguimiento cuando los atletas se tapan en el pase? (#22)
 
@@ -213,3 +223,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   clics, automático desde el principio. La respuesta pasa a ser cuánto mover la marca. Se reescriben
   D-01 a D-05 y D-07 a D-10, y se ajusta D-06. Las líneas anteriores de la bitácora describen el
   enfoque con rejilla.
+- **2026-12-23** — Giro de la cámara con el fondo (#53). La revisión encuentra que un corte del fondo
+  de 0,5 s dejaba el resto del vídeo mal girado y marcado como fiable; ahora solo se usa la parte más
+  larga (D-02).

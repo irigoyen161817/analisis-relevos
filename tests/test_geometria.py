@@ -1,0 +1,74 @@
+import numpy as np
+import pytest
+from sintetico import crear_escena
+
+from relevos.geometria import Camara, FormaPista, rotacion_mirando
+from relevos.video import info_video
+
+
+@pytest.fixture
+def camara():
+    rotacion = rotacion_mirando(np.radians(20), np.radians(-5), np.radians(1))
+    return Camara(altura=1.6, rotacion=rotacion, focal=1000.0, centro=(640.0, 360.0))
+
+
+@pytest.mark.parametrize(
+    "forma",
+    [
+        FormaPista(12, 0.0, None),
+        FormaPista(12, 1 / 40, None),
+        FormaPista(12, -1 / 40, None),
+        FormaPista(12, 1 / 40, 5.0),
+        FormaPista(12, 1 / 40, -5.0),
+        FormaPista(12, 1 / 40, -5.0, recta_despues=False),
+        FormaPista(12, 1 / 40, 5.0, recta_despues=False),
+    ],
+)
+def test_ida_y_vuelta_pista(forma):
+    uv = np.array([[-20, 0], [0, 1.22], [4.9, 2.44], [5.1, 2.44], [18, 6.1]], float)
+    assert np.allclose(forma.a_pista(forma.a_mundo(uv)), uv, atol=1e-6)
+
+
+def test_la_curva_se_acerca_a_su_centro():
+    # Con el centro al otro lado de la línea, los extremos quedan más lejos de la cámara.
+    x, y = FormaPista(12, 1 / 40, None).a_mundo(np.array([[20.0, 0.0]]))[0]
+    assert x == pytest.approx(40 * np.sin(0.5))
+    assert y == pytest.approx(12 + 40 * (1 - np.cos(0.5)))
+
+
+def test_longitud_en_curva_depende_de_la_calle():
+    forma = FormaPista(12, 1 / 40, None)
+    assert forma.longitud(0, 30, 0) == pytest.approx(30)
+    assert forma.longitud(0, 30, 4) == pytest.approx(27)
+
+
+def test_longitud_solo_se_acorta_en_el_tramo_curvo():
+    forma = FormaPista(12, 1 / 40, 10.0)
+    assert forma.longitud(0, 30, 4) == pytest.approx(10 * 0.9 + 20)
+
+
+def test_ida_y_vuelta_camara(camara):
+    suelo = np.array([[0, 12], [5, 14], [8, 20], [-1, 9]], float)
+    xyz = np.column_stack([suelo, np.zeros(len(suelo))])
+    assert np.allclose(camara.al_suelo(camara.proyectar(xyz)), suelo, atol=1e-6)
+
+
+def test_orientacion_de_la_imagen():
+    camara = Camara(1.6, rotacion_mirando(0, 0, 0), 1000.0, (640.0, 360.0))
+    derecha, arriba = camara.proyectar(np.array([[1, 10, 1.6], [0, 10, 2.6]], float))
+    assert derecha == pytest.approx([740, 360])
+    assert arriba == pytest.approx([640, 260])
+
+
+def test_detras_de_la_camara_es_nan(camara):
+    assert np.isnan(camara.proyectar(np.array([[0.0, -10.0, 0.0]]))).all()
+
+
+def test_sobre_el_horizonte_es_nan(camara):
+    assert np.isnan(camara.al_suelo(np.array([[640.0, 5.0], [100.0, 20.0]]))).all()
+
+
+def test_escena_se_lee_con_info_video(tmp_path):
+    escena = crear_escena(tmp_path / "e.mp4")
+    assert info_video(escena.ruta).fotogramas == 120
+    assert len(escena.camaras) == 120
