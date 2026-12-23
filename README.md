@@ -13,7 +13,7 @@ El que llega alcanzó demasiado pronto al receptor: pase a 12 m, objetivo 15-20 
 El receptor salió a tiempo, así que el problema es la marca
 ```
 
-Está en desarrollo: hoy solo funciona `relevos info`. El diseño está en
+Está en desarrollo: hoy funcionan `relevos info` y `relevos pista`; falta seguir a los atletas. El diseño está en
 [docs/superpowers/specs](docs/superpowers/specs/2026-12-23-analisis-automatico-design.md) y las
 decisiones, en [docs/decisiones.md](docs/decisiones.md).
 
@@ -45,6 +45,15 @@ relevos info video.mp4 --json
 frecuencia variable (VFR) o fotogramas perdidos, si tiene menos de 50 fps reales (por
 ejemplo, cámara lenta exportada a 30 fps) o si los fps que declara el fichero no son los reales.
 Úsalo con el primer vídeo de cada móvil para comprobar que sirve para medir.
+
+```bash
+relevos pista video.mp4         # mide la pista y localiza la zona de entrega
+```
+
+`relevos pista` calcula el giro del móvil, mide la pista con las líneas de calle y las marcas de la
+zona, y dice cuánto puede fallar. Guarda junto al vídeo una vista cenital (`.pista.png`) y el vídeo con
+las líneas dibujadas (`.pista.mp4`). Necesita ver las marcas de la zona en al menos tres calles. Tarda
+varios minutos.
 
 ### Grabar
 

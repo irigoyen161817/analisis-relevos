@@ -46,11 +46,11 @@ directo y página web o aplicación móvil.
 - **F1 Entorno**: terminada. Paquete, CLI, CI, hooks, plantillas y `relevos info`.
 - **Cambio de enfoque** (#52): análisis automático sin platillos. Diseño en la
   [spec](superpowers/specs/2026-12-23-analisis-automatico-design.md).
-- **En curso**: F3 Cámara y pista, con su
-  [plan](superpowers/plans/2026-12-23-camara-y-pista.md). Termina con un control de precisión: si la
-  pista no se mide con el error previsto en los vídeos reales, se para y se replantea. El giro de la
-  cámara (#53) está hecho: en los dos vídeos reales, el 100 % de los fotogramas es fiable y el error
-  mediano es de 0,34 y 0,28 px (con la imagen a 1280 px de ancho).
+- **F3 Cámara y pista** (#53, #54): `relevos pista` mide la pista y localiza la zona sin ayuda. Cumple
+  el control de precisión en los dos vídeos reales: al medir calles que no se usan en el ajuste, el
+  peor fallo es de 0,16 m (vídeo 1) y 0,27 m (vídeo 2, en la calle más alejada). Marcas anotadas a
+  mano lo confirman. Tarda de 2 a 4 minutos por vídeo.
+- **Siguiente**: F4 Atletas (#22), que necesita su plan.
 - **Vídeos**: hay dos en `data/`, grabados con el móvil en mano (720p a 60 fps y 4K a 30 fps).
 
 ## 2. Hoja de ruta
@@ -91,6 +91,8 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   siempre las marcas de tiempo reales (`InfoVideo.timestamps`), nunca `índice / fps`.
 - **Motivo**: a 30 fps, el que llega avanza cerca de un pie por fotograma. Los móviles graban con
   frecuencia variable.
+- **También se corrige** el arco que describe el móvil al girar el cuerpo (unos 0,4 m): sin eso, la
+  curva y las distancias salen falseadas.
 - **Descartado**: trípode; comparar cada vídeo con un fotograma de referencia.
 
 ### D-03 · Coordenadas de pista
@@ -205,7 +207,9 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 
 ## 5. Preguntas abiertas
 
-- ¿Se mide la zona con 0,3 m de error o menos en los vídeos reales? (#54)
+- ¿Se mantiene la precisión en otras pistas y postas? Los pesos del ajuste se eligieron con solo dos
+  vídeos, de la misma pista. (#7)
+- ¿Se puede bajar de 2-4 minutos por vídeo? Lo más lento es emparejar el fondo y repetir ajustes.
 - ¿Cuánto falsea las medidas que quien graba se desplace despacio? En un vídeo sintético, moverse 1 m
   en 4 s no se detecta y da 0,6° de error en el giro. (#54)
 - ¿Qué objeto es la marca de salida en cada vídeo, y a cuántos pies estaba? (#7, #24)
@@ -229,3 +233,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-23** — Primer control de precisión (#54): el giro de la cámara es fiable, pero el ancho de
   calle no basta para medir a lo largo. El usuario aprueba usar los 20 y 10 m de la línea central, y
   recuerda que el vídeo puede ser de cualquier posta (D-04).
+- **2026-12-23** — F3 cumple el control de precisión con las marcas de 20 y 10 m (#54). Se añaden al
+  modelo el brazo de quien graba, la inclinación lateral de la pista y los tramos de distinto radio.
+  Si las marcas valen para los dos sentidos, desempata el giro del móvil, que sigue a los atletas.

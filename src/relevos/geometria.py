@@ -5,12 +5,11 @@ cercano de la línea de referencia. Sobre la pista, `u` es la longitud de arco d
 (0 en el punto más cercano) y `v` la separación lateral, positiva al alejarse de la cámara.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 ANCHO_CALLE = 1.22
-PASOS_PERALTE = 5
 
 
 @dataclass(frozen=True)
@@ -155,6 +154,11 @@ class Camara:
     centro: tuple[float, float]
     posicion: tuple[float, float] = (0.0, 0.0)
 
+    def a_escala(self, escala: float) -> "Camara":
+        """La misma cámara para una imagen reducida."""
+        centro = tuple((c + 0.5) * escala - 0.5 for c in self.centro)
+        return replace(self, focal=self.focal * escala, centro=centro)
+
     def proyectar(self, xyz: np.ndarray) -> np.ndarray:
         """Píxel de cada punto del mundo; NaN si queda detrás de la cámara."""
         p = (np.asarray(xyz, float) - [*self.posicion, self.altura]) @ self.rotacion.T
@@ -189,7 +193,15 @@ def cortar_pista(forma: FormaPista, llano, altura, posicion) -> np.ndarray:
     uv = forma.a_pista(llano + posicion)
     if forma.peralte == 0:
         return uv
-    for _ in range(PASOS_PERALTE):
-        restante = np.clip(1 - forma.peralte * uv[..., 1:] / altura, 0.2, 3.0)
-        uv = forma.a_pista(llano * restante + posicion)
-    return uv
+    # Secante sobre la parte del rayo recorrida al tocar el suelo inclinado: 1 si fuera llano.
+    antes, pendiente = 1.0, forma.peralte / altura
+    fallo_antes = pendiente * uv[..., 1:]
+    ahora = np.clip(1 - fallo_antes, 0.2, 3.0)
+    for _ in range(2):
+        uv = forma.a_pista(llano * ahora + posicion)
+        fallo = ahora - 1 + pendiente * uv[..., 1:]
+        cambio = fallo - fallo_antes
+        paso = np.where(abs(cambio) > 1e-12, fallo * (ahora - antes) / (cambio + 1e-300), 0.0)
+        antes, fallo_antes = ahora, fallo
+        ahora = np.clip(ahora - paso, 0.2, 3.0)
+    return forma.a_pista(llano * ahora + posicion)

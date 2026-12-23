@@ -3,9 +3,14 @@
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from relevos import __version__
+from relevos.camara import ErrorCamara
+from relevos.dibujo import dibujar_ortofoto, dibujar_video
+from relevos.pista import ErrorPista
 from relevos.video import ErrorVideo, info_video
+from relevos.zona import ERROR_ADMISIBLE, medir_video
 
 
 def comando_info(args: argparse.Namespace) -> int:
@@ -45,6 +50,74 @@ def comando_info(args: argparse.Namespace) -> int:
     return 0
 
 
+def _metros(valor: float | None) -> float | None:
+    return None if valor is None else round(float(valor), 2)
+
+
+def comando_pista(args: argparse.Namespace) -> int:
+    try:
+        info = info_video(args.video)
+        medida = medir_video(info)
+    except (ErrorVideo, ErrorCamara, ErrorPista) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+
+    pista = medida.pista
+    ruta = Path(args.video)
+    vista, anotado = ruta.with_suffix(".pista.png"), ruta.with_suffix(".pista.mp4")
+    dibujar_ortofoto(medida, vista)
+    dibujar_video(info, medida, anotado)
+
+    fiable = 100 * float(pista.fiable.mean())
+    avisos = info.avisos()
+    if medida.error_zona_m > ERROR_ADMISIBLE:
+        avisos.append(
+            "La medida no es fiable: al comprobarla con calles que no se usaron en el ajuste, "
+            f"falla más de {ERROR_ADMISIBLE} m."
+        )
+    if fiable < 90:
+        avisos.append(f"La cámara solo se sigue bien en el {fiable:.0f} % del vídeo.")
+    error = float(medida.error_zona_m)
+    datos = {
+        "forma": {
+            "radios_m": [_metros(1 / abs(k)) if k else None for k in pista.forma.curvaturas],
+            "cortes_m": [_metros(c) for c in pista.forma.cortes],
+            "calles": pista.calles,
+        },
+        "altura_m": _metros(pista.camaras[0].altura),
+        "residuo_m": round(pista.residuo_m, 3),
+        "error_zona_m": round(error, 3) if error < float("inf") else None,
+        "sentido": medida.sentido,
+        "fiable_pct": round(fiable, 1),
+        "zonas": [
+            {
+                "calle": z.calle,
+                "inicio_m": _metros(z.inicio),
+                "centro_m": _metros(z.centro),
+                "fin_m": _metros(z.fin),
+            }
+            for z in medida.zonas
+        ],
+        "avisos": avisos,
+    }
+    if args.json:
+        print(json.dumps(datos, ensure_ascii=False, indent=2, allow_nan=False))
+        return 0
+
+    radios = [f"curva de {r:.0f} m" if r else "recta" for r in datos["forma"]["radios_m"]]
+    print(f"Pista:        {', '.join(radios)}; {pista.calles} calles a la vista")
+    print(f"Cámara:       a {datos['altura_m']:.2f} m de altura, fiable en el {fiable:.0f} %")
+    if datos["error_zona_m"] is None:
+        print("Comprobación: no hay calles suficientes para comprobar la medida")
+    else:
+        print(f"Comprobación: {100 * error:.0f} cm de error máximo en la zona")
+    print(f"Zona:         se reconoce en {len(medida.zonas)} calles")
+    print(f"Guardado:     {vista.name} y {anotado.name}")
+    for aviso in avisos:
+        print(f"AVISO: {aviso}")
+    return 0
+
+
 def crear_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="relevos",
@@ -57,6 +130,13 @@ def crear_parser() -> argparse.ArgumentParser:
     info.add_argument("video", help="Ruta del vídeo.")
     info.add_argument("--json", action="store_true", help="Salida en formato JSON.")
     info.set_defaults(funcion=comando_info)
+
+    pista = subparsers.add_parser(
+        "pista", help="Mide la pista y localiza la zona de entrega en un vídeo."
+    )
+    pista.add_argument("video", help="Ruta del vídeo.")
+    pista.add_argument("--json", action="store_true", help="Salida en formato JSON.")
+    pista.set_defaults(funcion=comando_pista)
 
     return parser
 

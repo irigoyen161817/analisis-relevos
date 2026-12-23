@@ -36,6 +36,8 @@ pytest tests/test_video.py::test_nombre -q       # un solo test
 pre-commit run --all-files
 
 relevos info VIDEO [--json]                      # fps reales, VFR y avisos de un vídeo
+relevos pista VIDEO [--json]                     # mide la pista y la zona (tarda minutos)
+RELEVOS_REALES=1 pytest tests/test_reales.py -s  # con los vídeos y anotaciones de data/
 ```
 
 El hook de pre-push ejecuta `python -m pytest` con `language: system`: necesita el venv en el
@@ -57,15 +59,17 @@ mensaje a stderr y código 1. Las salidas `--json` usan `ensure_ascii=False, all
   dudoso (marcas repetidas sueltas, VFR, < 50 fps, fps nominales distintos de los reales) se
   devuelve como avisos en `avisos()`, no como error.
 
-Diseño previsto: `camara.py` (rotación y focal de cada fotograma con el fondo), `lineas.py` y
+Hechos: `camara.py` (rotación y focal de cada fotograma con el fondo), `lineas.py` y
 `pista.py` (un solo ajuste de la pista a las líneas de calle, con escala por el ancho de 1,22 m
 y las marcas de zona a 20 y 10 m de la línea central),
-`zona.py` (vista cenital y límites de la zona), `atletas.py` (YOLO-pose y trayectorias),
+`zona.py` (vista cenital, marcas de la zona y `medir_video`, que lo une todo) y `dibujo.py`.
+Previstos: `atletas.py` (YOLO-pose y trayectorias),
 `eventos.py` (marca, arranque y pase) y `marca.py` (cuánto moverla). El vídeo
 puede ser de cualquier posta: no suponer el lugar ni la forma. El detalle está en D-02 a D-10.
 
 Tests con vídeos sintéticos generados en el propio test (`cv2.VideoWriter`, mp4v) y datos
-sintéticos; no hay vídeos reales en el repo. Los tests con vídeos de `data/` se omiten si no existen.
+sintéticos; no hay vídeos reales en el repo. `tests/test_reales.py` usa vídeos de
+`data/` y solo se ejecuta si se pide.
 
 ## Convenciones del repo
 

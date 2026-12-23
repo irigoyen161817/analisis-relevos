@@ -1,0 +1,433 @@
+"""Vista cenital de la pista y límites de la zona de entrega de cada calle.
+
+Por reglamento, la línea central de la zona está a 20 m del inicio y a 10 m del final. Esa
+proporción identifica las marcas y el sentido de carrera sin suponer su color ni la posta.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+from scipy.ndimage import median_filter, percentile_filter
+from scipy.signal import find_peaks
+
+from relevos.camara import estimar_giro, fotogramas_clave, leer_fotogramas
+from relevos.geometria import ANCHO_CALLE, FormaPista
+from relevos.lineas import detectar_puntos
+from relevos.pista import (
+    ErrorPista,
+    Observacion,
+    PistaMedida,
+    ajustar_con_marcas,
+    ajustar_pista,
+    errores_de_zona,
+    separacion_de_medida,
+)
+from relevos.video import InfoVideo
+
+ANCHO_FOTOS = 1920
+SEPARACION_FOTOS = 1 / 6
+# Resolución de la vista cenital, en metros por píxel, y tramo que cubre.
+DETALLE = 0.03
+ALCANCE = 45.0
+# Las marcas no se miran junto a las líneas de calle, que son del mismo color.
+MARGEN_CALLE = 0.18
+CONTRASTE_MINIMO = 3.2
+# Fuerza típica de las marcas de una zona real: por debajo son manchas que casan por azar.
+FUERZA_ZONA = 5.0
+MARCAS_POR_CALLE = 8
+# En las partes borrosas casi todo destaca un poco: se compara con los metros de alrededor.
+ALREDEDOR, VECES_ALREDEDOR = 6.0, 2.5
+ANCHO_MARCA = 0.35
+FOTOS_POR_MARCA = 3
+VUELTAS = 4
+CALLES_DE_PRUEBA = 4
+CALLES_DE_MAS = 2
+
+A_CENTRO, A_FIN = 20.0, 10.0
+CALLES_MINIMAS = 3
+# Metros que puede fallar la zona para dar la medida por buena.
+ERROR_ADMISIBLE = 0.3
+ESCALAS = np.arange(0.75, 1.36, 0.025)
+# Lo que puede apartarse una marca de su sitio antes y después de afinar la hipótesis.
+HOLGURA, HOLGURA_FINAL = 1.0, 0.6
+ESCALON_MAXIMO = 9.0
+# Lo que cuenta el giro del móvil al decidir el sentido, en marcas nítidas.
+VENTAJA_GIRO = 1.5
+GIRO_MINIMO = np.radians(20)
+ACIERTOS_MINIMOS = 6
+
+
+@dataclass(frozen=True)
+class Marca:
+    """Raya pintada de lado a lado de una calle."""
+
+    calle: int
+    """La calle k va de v = k · 1,22 a v = (k + 1) · 1,22."""
+    u: float
+    fuerza: float = 20.0
+    """Cuánto destaca sobre la pista; la pintura gastada ronda 4 y la buena pasa de 10."""
+
+
+@dataclass(frozen=True)
+class Zona:
+    """Límites de la zona de una calle, en u; None en los que no se ven."""
+
+    calle: int
+    inicio: float | None
+    centro: float | None
+    fin: float | None
+
+
+def reconocer_zonas(marcas: list[Marca], forma: FormaPista, sentido: int = 0) -> list[Zona]:
+    """Busca el reparto de marcas que cumple 20 + 10 m en más calles.
+
+    `sentido` es hacia dónde parece que se corre (1 o -1 en u, 0 si no se sabe). Solo decide
+    cuando las marcas encajan igual en los dos sentidos.
+
+    Admite que las distancias medidas fallen todas en una misma proporción. Devuelve una
+    lista vacía si no hay un reparto claro.
+    """
+    if len(marcas) < ACIERTOS_MINIMOS or len({m.calle for m in marcas}) < CALLES_MINIMAS:
+        return []
+    calles = np.array([m.calle for m in marcas], float)
+    s = np.array([forma.longitud(0.0, m.u, separacion_de_medida(forma, m.calle)) for m in marcas])
+
+    # Las marcas nítidas pesan más, sin que una sola decida.
+    peso = np.clip([m.fuerza / 10 for m in marcas], 0.3, 1.0)
+    mejor, puntos = None, -np.inf
+    for i in range(len(marcas)):
+        for j in range(len(marcas)):
+            salto = calles[j] - calles[i]
+            if not 1 <= salto <= 3 or abs(s[j] - s[i]) > ESCALON_MAXIMO * salto:
+                continue
+            escalon = (s[j] - s[i]) / salto
+            centros = s[i] + escalon * (calles - calles[i])
+            for lado in (1, -1):
+                relativo = (s - centros) * lado
+                for escala in ESCALAS:
+                    papel, resto = _papeles(relativo, escala)
+                    nota = _nota(calles, papel, resto, peso)
+                    nota += VENTAJA_GIRO * (lado == sentido)
+                    if nota > puntos:
+                        mejor, puntos = (lado, escala, centros), nota
+    if mejor is None:
+        return []
+
+    sentido, escala, centros = mejor
+    papel, resto = _papeles((s - centros) * sentido, escala)
+    for _ in range(3):
+        dentro = _unicas(calles, papel, resto, HOLGURA)
+        if dentro.sum() < ACIERTOS_MINIMOS:
+            return []
+        # Escalonado suave entre calles: posición, paso, curvatura y escala.
+        k = calles - calles.mean()
+        base = np.column_stack([np.ones(len(k)), k, k**2, _SITIOS[papel] * sentido])
+        datos, objetivo = base[dentro], s[dentro]
+        previo = np.array([[0, 0, 3.0, 0], [0, 0, 0, 2.0]])
+        coef = np.linalg.lstsq(
+            np.vstack([datos, previo]), np.append(objetivo, [0.0, 2.0 * escala]), rcond=None
+        )[0]
+        escala = float(np.clip(coef[3], ESCALAS[0], ESCALAS[-1]))
+        centros = base[:, :3] @ coef[:3]
+        papel, resto = _papeles((s - centros) * sentido, escala)
+    dentro = _unicas(calles, papel, resto, HOLGURA_FINAL)
+
+    completas = 0
+    zonas = []
+    for calle in sorted({m.calle for m in marcas}):
+        limites = [None, None, None]
+        for n in np.nonzero(dentro & (calles == calle))[0]:
+            limites[papel[n]] = marcas[n].u
+        vistos = sum(u is not None for u in limites)
+        completas += vistos >= 2
+        if vistos:
+            zonas.append(Zona(calle, *limites))
+    if completas < CALLES_MINIMAS or dentro.sum() < ACIERTOS_MINIMOS:
+        return []
+    if np.median([marcas[n].fuerza for n in np.nonzero(dentro)[0]]) < FUERZA_ZONA:
+        return []
+    return zonas
+
+
+# Inicio, línea central y fin, respecto a la línea central.
+_SITIOS = np.array([-A_CENTRO, 0.0, A_FIN])
+
+
+def _papeles(relativo, escala):
+    """Límite de zona más cercano a cada marca y a qué distancia le queda."""
+    distancia = abs(relativo[:, None] - _SITIOS * escala)
+    papel = np.argmin(distancia, axis=1)
+    return papel, distancia[np.arange(len(papel)), papel]
+
+
+def _unicas(calles, papel, resto, holgura) -> np.ndarray:
+    """Como mucho una marca por calle y límite: la más cercana a su sitio."""
+    elegidas = np.zeros(len(calles), bool)
+    vistos = set()
+    for n in np.argsort(resto):
+        clave = (calles[n], papel[n])
+        if resto[n] < holgura and clave not in vistos:
+            vistos.add(clave)
+            elegidas[n] = True
+    return elegidas
+
+
+def _nota(calles, papel, resto, peso) -> float:
+    """Más alta cuantas más marcas encajan y más cerca quedan de su sitio."""
+    dentro = resto < HOLGURA
+    if dentro.sum() < ACIERTOS_MINIMOS - 1:
+        return -np.inf
+    dentro = _unicas(calles, papel, resto, HOLGURA)
+    return float(np.sum(peso[dentro] * (1 - 0.5 * (resto[dentro] / HOLGURA) ** 2)))
+
+
+@dataclass
+class Fotos:
+    """Fotogramas reducidos que se usan varias veces."""
+
+    imagenes: dict[int, np.ndarray]
+    escala: float
+
+
+@dataclass
+class Ortofoto:
+    """La pista vista desde arriba: columnas en u y filas en v."""
+
+    imagen: np.ndarray
+    vista: np.ndarray
+    """Píxeles que aparecen en algún fotograma."""
+    u0: float
+    v0: float
+    calles: int
+
+    def columnas(self, u: float) -> int:
+        return int(round((u - self.u0) / DETALLE))
+
+    def franja(self, calle: int) -> slice:
+        """Filas de una calle, sin los bordes."""
+        v = calle * ANCHO_CALLE - self.v0
+        return slice(
+            int((v + MARGEN_CALLE) / DETALLE), int((v + ANCHO_CALLE - MARGEN_CALLE) / DETALLE)
+        )
+
+    def se_ve(self, calle: int, u: float) -> bool:
+        columna = self.columnas(u)
+        if not 0 <= columna < self.vista.shape[1]:
+            return False
+        return bool(self.vista[self.franja(calle), columna].mean() > 0.9)
+
+
+@dataclass
+class Medida:
+    """Pista medida en un vídeo, con la zona de entrega de cada calle."""
+
+    pista: PistaMedida
+    zonas: list[Zona]
+    sentido: int
+    """1 si se corre hacia u positivo, -1 si se corre hacia u negativo."""
+    error_zona_m: float
+    """Mayor fallo de los 20, 10 y 30 m en calles que no se usaron para ajustar."""
+    ortofoto: Ortofoto
+
+
+def cargar_fotos(info: InfoVideo, indices: Iterable[int]) -> Fotos:
+    escala = min(1.0, ANCHO_FOTOS / info.ancho)
+    imagenes = {}
+    for i, imagen in leer_fotogramas(info, np.array(list(indices))):
+        if escala < 1:
+            imagen = cv2.resize(imagen, None, fx=escala, fy=escala, interpolation=cv2.INTER_AREA)
+        imagenes[i] = imagen
+    return Fotos(imagenes, escala)
+
+
+def _recortar(fotos: Fotos, pista: PistaMedida, fotograma: int, uv: np.ndarray):
+    """Imagen de una rejilla (u, v) vista en un fotograma, y qué puntos caen dentro."""
+    imagen = fotos.imagenes[fotograma]
+    camara = pista.camaras[fotograma].a_escala(fotos.escala)
+    mapa = camara.ver(pista.forma, uv.reshape(-1, 2)).reshape(uv.shape)
+    alto, ancho = imagen.shape[:2]
+    with np.errstate(invalid="ignore"):
+        dentro = (mapa > 1).all(-1) & (mapa[..., 0] < ancho - 2) & (mapa[..., 1] < alto - 2)
+    mapa = np.where(dentro[..., None], mapa, -10).astype(np.float32)
+    return cv2.remap(imagen, mapa, None, cv2.INTER_LINEAR), dentro
+
+
+def _rejilla(us, vs) -> np.ndarray:
+    return np.stack(np.meshgrid(us, vs), axis=-1)
+
+
+def crear_ortofoto(fotos: Fotos, pista: PistaMedida) -> Ortofoto:
+    """Mediana de los fotogramas proyectados sobre el suelo: así desaparecen los atletas."""
+    us = np.arange(-ALCANCE, ALCANCE, DETALLE)
+    # Las líneas más lejanas no siempre se distinguen, pero sus marcas pueden verse.
+    calles = pista.calles + CALLES_DE_MAS
+    vs = np.arange(-ANCHO_CALLE / 2, (calles + 0.5) * ANCHO_CALLE, DETALLE)
+    uv = _rejilla(us, vs)
+    imagen = np.zeros((*uv.shape[:2], 3), np.uint8)
+    capas = [_recortar(fotos, pista, i, uv) for i in fotos.imagenes if pista.fiable[i]]
+    vista = np.any([dentro for _, dentro in capas], axis=0)
+    for a in range(0, len(us), 60):
+        tramo = slice(a, a + 60)
+        utiles = [c for c in capas if c[1][:, tramo].any()]
+        if not utiles:
+            continue
+        pila = np.array([foto[:, tramo] for foto, _ in utiles], np.float32)
+        pila[~np.array([dentro[:, tramo] for _, dentro in utiles])] = np.nan
+        visto = vista[:, tramo]
+        imagen[:, tramo][visto] = np.nanmedian(pila[:, visto], axis=0)
+    return Ortofoto(imagen, vista, float(us[0]), float(vs[0]), calles)
+
+
+def _perfil(franja: np.ndarray) -> np.ndarray:
+    """Cuánto destaca cada columna en casi toda la anchura de la calle."""
+    lab = cv2.cvtColor(franja.astype(np.float32) / 255, cv2.COLOR_BGR2Lab)
+    fondo = median_filter(lab, size=(1, 41, 1), mode="nearest")
+    luz, a, b = np.moveaxis(lab - fondo, -1, 0)
+    # Una sombra oscurece sin cambiar de color; la pintura aclara o cambia de color.
+    contraste = np.where(luz > -4, np.maximum(luz, 0) + np.hypot(a, b), 0)
+    contraste = cv2.blur(contraste, (3, 5))
+    return np.percentile(contraste, 25, axis=0)
+
+
+def buscar_marcas(orto: Ortofoto) -> list[Marca]:
+    """Rayas que cruzan una calle de lado a lado."""
+    marcas = []
+    for calle in range(orto.calles):
+        filas = orto.franja(calle)
+        visto = orto.vista[filas].mean(axis=0) > 0.9
+        if visto.sum() < 60:
+            continue
+        columnas = np.nonzero(visto)[0]
+        perfil = _perfil(orto.imagen[filas][:, columnas])
+        ruido = np.median(abs(perfil - np.median(perfil)))
+        entorno = percentile_filter(perfil, 80, size=int(ALREDEDOR / DETALLE), mode="nearest")
+        minimo = np.maximum(entorno * VECES_ALREDEDOR, np.median(perfil) + 6 * ruido)
+        minimo = np.maximum(minimo, CONTRASTE_MINIMO)
+        picos, datos = find_peaks(
+            perfil, height=minimo, distance=int(0.5 / DETALLE), width=(1, ANCHO_MARCA / DETALLE)
+        )
+        alturas = datos["peak_heights"]
+        for n in np.argsort(-alturas)[:MARCAS_POR_CALLE]:
+            pico = picos[n]
+            limites = datos["left_ips"][n] + datos["right_ips"][n]
+            # Pegado al borde de lo visible no se distingue una raya de un corte.
+            if columnas[pico] - columnas[0] < 10 or columnas[-1] - columnas[pico] < 10:
+                continue
+            centro = np.interp(limites / 2, np.arange(len(columnas)), columnas)
+            marcas.append(Marca(calle, float(orto.u0 + centro * DETALLE), float(alturas[n])))
+    return marcas
+
+
+def localizar_marcas(
+    fotos: Fotos, pista: PistaMedida, zonas: list[Zona], margen: float = 0.6
+) -> list[Observacion]:
+    """Píxel de cada límite de zona en varios fotogramas, lo más separados posible."""
+    ancho = next(iter(fotos.imagenes.values())).shape[1]
+    desvios = np.arange(-margen - 0.6, margen + 0.6, 0.015)
+    alturas = np.linspace(MARGEN_CALLE, ANCHO_CALLE - MARGEN_CALLE, 30)
+    observaciones = []
+    for zona in zonas:
+        medio = (zona.calle + 0.5) * ANCHO_CALLE
+        for limite, u in enumerate((zona.inicio, zona.centro, zona.fin)):
+            if u is None:
+                continue
+            candidatas = []
+            for i in fotos.imagenes:
+                if pista.fiable[i]:
+                    camara = pista.camaras[i].a_escala(fotos.escala)
+                    candidatas.append((camara.ver(pista.forma, np.array([[u, medio]]))[0, 0], i))
+            uv = _rejilla(u + desvios, zona.calle * ANCHO_CALLE + alturas)
+            usados: set[int] = set()
+            for sitio in np.linspace(0.2, 0.8, FOTOS_POR_MARCA) * ancho:
+                cerca = sorted(
+                    (abs(x - sitio), i) for x, i in candidatas if abs(x - sitio) < 0.15 * ancho
+                )
+                for _, i in cerca[:3]:
+                    if i in usados:
+                        continue
+                    franja, dentro = _recortar(fotos, pista, i, uv)
+                    if not dentro.all():
+                        continue
+                    perfil = _perfil(franja)
+                    centrales = abs(desvios) <= margen
+                    pico = int(np.argmax(np.where(centrales, perfil, 0)))
+                    if perfil[pico] < max(CONTRASTE_MINIMO, 4 * np.median(perfil)):
+                        continue
+                    alrededor = slice(max(pico - 6, 0), pico + 7)
+                    peso = np.maximum(perfil[alrededor] - perfil[pico] / 2, 0)
+                    hallado = u + np.sum(peso * desvios[alrededor]) / peso.sum()
+                    px = pista.camaras[i].ver(pista.forma, np.array([[hallado, medio]]))[0]
+                    observaciones.append(Observacion(zona.calle, limite, i, tuple(px)))
+                    usados.add(i)
+                    break
+    return observaciones
+
+
+def _sentido_del_giro(pista: PistaMedida) -> int:
+    """Quien graba sigue a los atletas: si gira a la derecha, corren hacia u positivo."""
+    frentes = np.array([c.rotacion[2] for c in pista.camaras])
+    rumbos = np.unwrap(np.arctan2(frentes[:, 0], frentes[:, 1]))
+    giro = rumbos[-1] - rumbos[0]
+    return int(np.sign(giro)) if abs(giro) > GIRO_MINIMO else 0
+
+
+def _comprobar(pista, inicial, giro, puntos, tamano, observaciones) -> float:
+    """Mide calles que no se usan en el ajuste: aparta una cada vez y repite el ajuste sin ella.
+
+    Parte de la medida inicial, hecha solo con las líneas, para que no conozca la apartada.
+    """
+    comprobables = sorted(
+        {calle for calle, _, _ in errores_de_zona(pista, giro, tamano, observaciones)}
+    )
+    elegidas = np.linspace(0, len(comprobables) - 1, min(CALLES_DE_PRUEBA, len(comprobables)))
+    fallos = []
+    for calle in {comprobables[round(n)] for n in elegidas}:
+        ajuste = [o for o in observaciones if o.calle != calle]
+        prueba = [o for o in observaciones if o.calle == calle]
+        medida = ajustar_con_marcas(inicial, giro, puntos, tamano, ajuste)
+        fallos += errores_de_zona(medida, giro, tamano, prueba).values()
+    return float(np.max(np.abs(fallos))) if fallos else np.inf
+
+
+def medir_video(info: InfoVideo) -> Medida:
+    """Pista en metros y zona de entrega, a partir de un vídeo grabado girando el móvil."""
+    tamano = (info.ancho, info.alto)
+    giro = estimar_giro(info)
+    fotos = cargar_fotos(info, fotogramas_clave(info.timestamps, SEPARACION_FOTOS))
+    puntos = {}
+    for i, imagen in fotos.imagenes.items():
+        p = detectar_puntos(imagen)
+        p.px = (p.px + 0.5) / fotos.escala - 0.5
+        puntos[i] = p
+    pista = inicial = ajustar_pista(giro, puntos, tamano)
+
+    observaciones: list[Observacion] = []
+    for vuelta in range(VUELTAS):
+        orto = crear_ortofoto(fotos, pista)
+        zonas = reconocer_zonas(buscar_marcas(orto), pista.forma, _sentido_del_giro(pista))
+        if not zonas:
+            raise ErrorPista(
+                "No se reconocen las marcas de la zona de entrega en al menos "
+                f"{CALLES_MINIMAS} calles: sin ellas no se puede medir en metros."
+            )
+        antes = {(o.calle, o.limite) for o in observaciones}
+        observaciones = localizar_marcas(fotos, pista, zonas)
+        if vuelta and {(o.calle, o.limite) for o in observaciones} == antes:
+            break
+        pista = ajustar_con_marcas(pista, giro, puntos, tamano, observaciones)
+
+    lados = [np.sign(b - a) for z in zonas for a, b in _seguidos(z)]
+    return Medida(
+        pista=pista,
+        zonas=zonas,
+        sentido=int(np.sign(np.sum(lados))),
+        error_zona_m=_comprobar(pista, inicial, giro, puntos, tamano, observaciones),
+        ortofoto=orto,
+    )
+
+
+def _seguidos(zona: Zona) -> list[tuple[float, float]]:
+    limites = [u for u in (zona.inicio, zona.centro, zona.fin) if u is not None]
+    return list(zip(limites[:-1], limites[1:], strict=True))
