@@ -2,14 +2,20 @@
 
 [![CI](https://github.com/irigoyen161817/analisis-relevos/actions/workflows/ci.yml/badge.svg)](https://github.com/irigoyen161817/analisis-relevos/actions/workflows/ci.yml)
 
-Herramienta que analiza en vídeo las entregas del 4x100, grabadas con un móvil fijo,
-mide cómo se hace cada pase y recomienda a qué distancia poner la marca de salida del receptor.
+Herramienta que analiza vídeos de entregas del 4x100, grabados con el móvil en la mano y sin preparar
+la pista, y dice cuánto mover la marca de salida del receptor.
 
-Resultado tras cada intento (objetivo):
+Resultado al que se quiere llegar (cifras de ejemplo):
 
 ```
-marca usada: 28 pies · pase a 23 m de la zona · recomendación: acercar 1,5 pies (para 8,6 m/s)
+Aleja la marca 1,5 pies (±1)
+El que llega alcanzó demasiado pronto al receptor: pase a 12 m, objetivo 15-20 m
+El receptor salió a tiempo, así que el problema es la marca
 ```
+
+Está en desarrollo: hoy solo funciona `relevos info`. El diseño está en
+[docs/superpowers/specs](docs/superpowers/specs/2026-12-23-analisis-automatico-design.md) y las
+decisiones, en [docs/decisiones.md](docs/decisiones.md).
 
 ## Instalación
 
@@ -25,7 +31,7 @@ source venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Para la detección automática de atletas (fase 6): `pip install -e ".[deteccion]"`.
+Para la detección de atletas (fase 4): `pip install -e ".[deteccion]"`.
 
 ## Uso
 
@@ -36,15 +42,14 @@ relevos info video.mp4 --json
 ```
 
 `relevos info` lee la marca de tiempo real de cada fotograma y avisa si el vídeo tiene
-frecuencia variable (VFR) o fotogramas perdidos, si tiene menos de 60 fps reales (por
+frecuencia variable (VFR) o fotogramas perdidos, si tiene menos de 50 fps reales (por
 ejemplo, cámara lenta exportada a 30 fps) o si los fps que declara el fichero no son los reales.
 Úsalo con el primer vídeo de cada móvil para comprobar que sirve para medir.
 
-### Grabar una sesión
+### Grabar
 
-Sigue el [protocolo de grabación](docs/protocolo.md): ajustes del iPhone, colocación de la
-rejilla de platillos, encuadre y procedimiento. No hace falta rellenar ninguna hoja: se prepara
-la pista, se graba un vídeo por intento y el resto se saca del propio vídeo.
+Basta un vídeo normal con el móvil. [Cómo grabar](docs/protocolo.md) recoge lo que mejora la medida:
+60 fps, girar sin caminar y que se vean las líneas de la pista.
 
 ## Desarrollo
 
@@ -57,9 +62,6 @@ pre-commit install
 A partir de ahí, cada `git commit` pasa ruff (lint y formato) y bloquea ficheros grandes
 como vídeos, y cada `git push` ejecuta los tests. Para pasarlos a mano sobre todo el repo:
 `pre-commit run --all-files`.
-
-Los mensajes de commit deben seguir el formato `[#<issue>] <descripción corta>`,
-por ejemplo `[#4] Comando info con los fps reales`. El hook rechaza el commit si no es así.
 
 Comandos sueltos:
 
