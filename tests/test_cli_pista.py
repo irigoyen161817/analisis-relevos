@@ -20,6 +20,7 @@ def escena_corta(tmp_path_factory):
     )
 
 
+@pytest.mark.lento
 def test_pista_json(escena_corta, capsys):
     ruta = escena_corta.ruta
     assert main(["pista", str(ruta), "--json"]) == 0
@@ -89,6 +90,7 @@ def test_si_no_se_puede_guardar_se_da_la_medida_igual(video_medido, monkeypatch,
     assert any("disco lleno" in a for a in datos["avisos"]) and "Un aviso" in datos["avisos"]
 
 
+@pytest.mark.lento
 def test_pista_sin_lineas_devuelve_1(tmp_path, capsys):
     escena = crear_escena(tmp_path / "e.mp4", fps=30, segundos=1.0, lineas=False)
     assert main(["pista", str(escena.ruta)]) == 1

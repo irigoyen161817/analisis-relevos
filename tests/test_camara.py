@@ -42,6 +42,7 @@ def error_entre_fiables(giro, escena):
     return np.degrees(diferencia.magnitude())
 
 
+@pytest.mark.lento
 def test_recupera_giro_y_focal(escena):
     giro = estimar_giro(info_video(escena.ruta))
     assert error_angular(giro, escena).max() < 0.15
@@ -49,11 +50,13 @@ def test_recupera_giro_y_focal(escena):
     assert giro.fiable.all()
 
 
+@pytest.mark.lento
 def test_los_atletas_no_arrastran_el_giro(escena_atletas):
     giro = estimar_giro(info_video(escena_atletas.ruta))
     assert error_angular(giro, escena_atletas).max() < 0.2
 
 
+@pytest.mark.lento
 @pytest.mark.parametrize("metros", [1.0, 6.0])
 def test_camara_que_se_desplaza_da_error(tmp_path, metros):
     escena = crear_escena(tmp_path / "e.mp4", fps=30, segundos=1.5, desplazamiento=metros)
@@ -61,6 +64,7 @@ def test_camara_que_se_desplaza_da_error(tmp_path, metros):
         estimar_giro(info_video(escena.ruta))
 
 
+@pytest.mark.lento
 def test_solo_se_descarta_el_tramo_en_que_camina(tmp_path):
     escena = crear_escena(
         tmp_path / "e.mp4", fps=30, segundos=2.0, desplazamiento=4.0, camina_desde=0.65
@@ -70,6 +74,7 @@ def test_solo_se_descarta_el_tramo_en_que_camina(tmp_path):
     assert not giro.fiable[45:].any()
 
 
+@pytest.mark.lento
 @pytest.mark.parametrize(
     "estropear",
     [lambda imagen: np.full_like(imagen, 128), lambda imagen: cv2.blur(imagen, (40, 1))],
@@ -86,6 +91,7 @@ def test_tras_perder_el_fondo_no_se_inventa_el_giro(escena, tmp_path, estropear)
     assert error_entre_fiables(giro, cortada).max() < 0.2
 
 
+@pytest.mark.lento
 def test_un_corte_breve_no_estropea_el_giro(escena, tmp_path):
     corte = range(8, 16)
     cortada = rehacer(
@@ -99,6 +105,7 @@ def test_un_corte_breve_no_estropea_el_giro(escena, tmp_path):
     assert error_entre_fiables(giro, cortada).max() < 0.15
 
 
+@pytest.mark.lento
 def test_usa_las_marcas_de_tiempo_reales(escena, tmp_path):
     # En la segunda mitad falta uno de cada dos fotogramas.
     indices = [i for i in range(60) if i < 30 or i % 2 == 0]
@@ -119,6 +126,7 @@ def test_sin_textura_da_error(tmp_path):
         estimar_giro(info_video(ruta))
 
 
+@pytest.mark.lento
 def test_un_ajuste_sin_terminar_da_error(escena, monkeypatch):
     monkeypatch.setattr(camara, "EVALUACIONES_MAXIMAS", 2)
     with pytest.raises(ErrorCamara, match="ajuste"):

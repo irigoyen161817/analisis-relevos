@@ -50,6 +50,7 @@ El hook `commit-msg` de pre-commit rechaza los mensajes que no siguen el formato
 
 ## Código
 - Python >= 3.10, `ruff` para lint y formato.
-- Tests con `pytest`; usar datos sintéticos (homografías, trayectorias) cuando no haya vídeos reales.
+- Tests con `pytest`. Los que tardan (generan un vídeo o repiten el ajuste de la pista) llevan
+  `@pytest.mark.lento`: no se pasan en cada push, pero sí en la CI. Usar datos sintéticos (homografías, trayectorias) cuando no haya vídeos reales.
 - Los vídeos y sesiones van en `data/`, fuera del repositorio.
 - Usar siempre la marca de tiempo real de cada fotograma, nunca `índice / fps`.

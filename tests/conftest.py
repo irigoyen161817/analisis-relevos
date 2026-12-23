@@ -1,5 +1,17 @@
+import os
+
+# Con varios procesos a la vez, que cada uno no abra además un hilo por núcleo. Hay que decirlo
+# antes de cargar NumPy.
+if "PYTEST_XDIST_WORKER" in os.environ:
+    for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ.setdefault(variable, "1")
+
+import cv2
 import pytest
 from sintetico import crear_escena
+
+if "PYTEST_XDIST_WORKER" in os.environ:
+    cv2.setNumThreads(2)
 
 
 @pytest.fixture(scope="session")

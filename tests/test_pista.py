@@ -1,3 +1,5 @@
+from functools import cache
+
 import numpy as np
 import pytest
 from sintetico import ALTURA, CALLES, mixta, separacion_de_medida, zonas_de
@@ -70,32 +72,57 @@ def medir_zona(pista, camaras, forma, calle):
     return abs(pista.forma.longitud(vistos[0][0], vistos[1][0], v_medida))
 
 
-CASOS = [(0.0, None), (1 / 40, None), (-1 / 40, None), (1 / 40, 4.0), (-1 / 37, -6.0)]
+def caso(curvatura, transicion, grupo=None):
+    marcas = [pytest.mark.lento]
+    if grupo:
+        marcas.append(pytest.mark.xdist_group(grupo))
+    return pytest.param(curvatura, transicion, marks=marcas)
+
+
+# La recta es la única que se pasa en cada push. Los tests de un mismo grupo van al mismo
+# proceso para compartir el ajuste.
+CASOS = [
+    (0.0, None),
+    caso(1 / 40, None, "curva"),
+    caso(-1 / 40, None),
+    caso(1 / 40, 4.0, "curva y recta"),
+    caso(-1 / 37, -6.0),
+]
+
+
+@cache
+def toma_ajustada(curvatura, transicion):
+    """Pista a 6 m vista de lado, con su ajuste."""
+    forma = mixta(6.0, curvatura, transicion)
+    giro, puntos, camaras = toma_directa(forma)
+    return forma, camaras, ajustar_pista(giro, puntos, TAMANO)
 
 
 @pytest.mark.parametrize("curvatura,transicion", CASOS)
 def test_las_lineas_dan_una_primera_medida(curvatura, transicion):
     # Con solo el ancho de calle el error es de un 2 %; las marcas de zona lo reducen.
-    forma = mixta(6.0, curvatura, transicion)
-    giro, puntos, camaras = toma_directa(forma)
-    pista = ajustar_pista(giro, puntos, TAMANO)
+    forma, camaras, pista = toma_ajustada(curvatura, transicion)
     for calle in (1, 3):
         assert abs(medir_zona(pista, camaras, forma, calle) - 30) < 0.7
     assert pista.residuo_m < 0.05
     assert pista.camaras[0].altura == pytest.approx(ALTURA, abs=0.15)
 
 
+@pytest.mark.lento
+@pytest.mark.xdist_group("curva y recta")
 def test_elige_la_forma_con_transicion():
-    giro, puntos, _ = toma_directa(mixta(6.0, 1 / 40, 4.0))
-    assert ajustar_pista(giro, puntos, TAMANO).forma.cortes == pytest.approx((4.0,), abs=2.0)
+    pista = toma_ajustada(1 / 40, 4.0)[2]
+    assert pista.forma.cortes == pytest.approx((4.0,), abs=2.0)
 
 
+@pytest.mark.lento
+@pytest.mark.xdist_group("curva")
 def test_no_inventa_una_transicion():
-    giro, puntos, _ = toma_directa(mixta(6.0, 1 / 40, None))
-    pista = ajustar_pista(giro, puntos, TAMANO)
+    pista = toma_ajustada(1 / 40, None)[2]
     assert pista.forma.curvaturas == pytest.approx((1 / 40,), rel=0.05)
 
 
+@pytest.mark.lento
 @pytest.mark.parametrize("radios", [(27, 40, 27), (34, 51.5, 34)])
 def test_pista_de_doble_radio_vista_desde_dentro(radios):
     forma = FormaPista(4.0, tuple(-1 / r for r in radios), (-13.0, 12.0))
@@ -105,6 +132,7 @@ def test_pista_de_doble_radio_vista_desde_dentro(radios):
         assert abs(medir_zona(pista, camaras, forma, calle) - 30) < 0.7
 
 
+@pytest.mark.lento
 def test_mide_desde_la_grada():
     forma = mixta(9.0, 1 / 40, None)
     giro, puntos, camaras = toma_directa(forma, altura=5.0)
@@ -113,6 +141,7 @@ def test_mide_desde_la_grada():
     assert abs(medir_zona(pista, camaras, forma, 2) - 30) < 0.7
 
 
+@pytest.mark.lento
 def test_tiene_en_cuenta_el_brazo():
     # Al girar el cuerpo, el móvil describe un arco alrededor de quien graba.
     forma = mixta(2.5, -1 / 37, None)
@@ -123,6 +152,7 @@ def test_tiene_en_cuenta_el_brazo():
         assert abs(medir_zona(pista, camaras, forma, calle) - 30) < 0.7
 
 
+@pytest.mark.lento
 @pytest.mark.parametrize("peralte", [0.0, 0.01])
 def test_mide_con_la_pista_inclinada(peralte):
     # Un 1 % de caída lateral, visto desde lejos, falsea la distancia si no se tiene en cuenta.
@@ -159,6 +189,7 @@ POSTAS = [
 ]
 
 
+@pytest.mark.lento
 @pytest.mark.parametrize("forma,sentido", POSTAS)
 def test_las_marcas_afinan_la_medida_en_cualquier_posta(forma, sentido):
     giro, puntos, camaras = toma_directa(forma, altura=1.8, giro=130, n=45, brazo=0.4)
@@ -172,6 +203,7 @@ def test_las_marcas_afinan_la_medida_en_cualquier_posta(forma, sentido):
     assert max(abs(e) for e in errores.values()) < 0.2
 
 
+@pytest.mark.lento
 def test_no_cuenta_lineas_en_el_cesped():
     # Puntos sueltos a los lados de la pista, como los que da el césped.
     forma = mixta(6.0, -1 / 37)
@@ -193,6 +225,7 @@ def test_sin_puntos_da_error():
         ajustar_pista(giro, vacios, TAMANO)
 
 
+@pytest.mark.lento
 def test_todo_el_recorrido_desde_un_video(escena):
     info = info_video(escena.ruta)
     claves = fotogramas_clave(info.timestamps)
