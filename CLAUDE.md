@@ -4,15 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Proyecto
 
-`relevos` analiza en vídeo las entregas del 4x100 (móvil fijo a 60 fps + rejilla de 21 platillos
-sobre la pista) y recomienda la marca de salida del receptor en pies. Todo el proyecto (código,
-identificadores, docs, issues, commits) está en **español**; mantenerlo así.
+`relevos` analiza vídeos de entregas del 4x100 grabados con el móvil en mano, sin preparar la pista, y
+dice cuánto mover la marca de salida del receptor. Todo el proyecto (código, identificadores, docs,
+issues, commits) está en **español**; mantenerlo así.
 
-Objetivo de producto: subir un vídeo **sin rellenar nada** y obtener la evaluación. Todo lo que se
-pueda sacar del vídeo (sentido de carrera, calibración con los primeros fotogramas de pista vacía,
-marca usada, resultado de la entrega, si la cámara se movió) se infiere; solo la pareja de atletas
-y la longitud del pie son opcionales. La hoja de ruta va primero en manual (F3–F5: calibración y
-eventos con clics) y automatiza después (F6 «Análisis automático», F8 «Historial y extras»).
+Objetivo de producto: subir **cualquier vídeo** de una entrega **sin rellenar nada ni hacer clics** y
+obtener la recomendación. Se infiere todo: el giro de la cámara, los metros (con las líneas de la
+pista), los dos atletas, la marca y los eventos. Si una medida no es fiable, no se da cifra y se
+explica por qué. El diseño vigente está en
+`docs/superpowers/specs/2026-12-23-analisis-automatico-design.md`.
 
 **Contexto del proyecto**: `docs/decisiones.md` recoge la idea general del proyecto: objetivo,
 estado actual, hoja de ruta, decisiones técnicas agrupadas por tema (D-01…D-11), parámetros
@@ -27,7 +27,7 @@ tema nuevo) y se añade una línea a la bitácora.
 
 ```bash
 python -m venv venv && venv\Scripts\activate     # Windows (Linux/macOS: source venv/bin/activate)
-pip install -e ".[dev]"                          # extra [deteccion] = ultralytics, para la fase 6
+pip install -e ".[dev]"                          # extra [deteccion] = ultralytics, para la fase 4
 pre-commit install                               # instala hooks pre-commit, commit-msg y pre-push
 
 ruff check . && ruff format --check .
@@ -57,15 +57,14 @@ mensaje a stderr y código 1. Las salidas `--json` usan `ensure_ascii=False, all
   dudoso (marcas repetidas sueltas, VFR, < 50 fps, fps nominales distintos de los reales) se
   devuelve como avisos en `avisos()`, no como error.
 
-Diseño previsto para las fases siguientes (ver issues por milestone): homografía por tramos de la
-rejilla a coordenadas de pista (s, d), pose de la cámara ajustada junto con la forma de la
-pista (no se mide a mano), suavizado Savitzky-Golay de trayectorias, y modelo de marca
-`T = tr + t_receptor(L)`, `marca = v·T − L + d_libre`, con `v` media del que llega entre la
-marca y el pase. El detalle de la rejilla, la calibración, `sesion.json`, los resultados, los
-clics del MVP y el modelo está en D-03 a D-09.
+Diseño previsto: `camara.py` (rotación y focal de cada fotograma con el fondo), `lineas.py` y
+`pista.py` (un solo ajuste de la pista a las líneas de calle, con escala por el ancho de 1,22 m),
+`zona.py` (vista cenital y límites de la zona), `atletas.py` (YOLO-pose y trayectorias),
+`eventos.py` (marca, arranque y pase) y `marca.py` (cuánto moverla). Los 30 m de la zona comprueban la
+escala, nunca la fijan. El detalle está en D-02 a D-10.
 
 Tests con vídeos sintéticos generados en el propio test (`cv2.VideoWriter`, mp4v) y datos
-sintéticos; no hay vídeos reales en el repo.
+sintéticos; no hay vídeos reales en el repo. Los tests con vídeos de `data/` se omiten si no existen.
 
 ## Convenciones del repo
 
@@ -108,6 +107,6 @@ sintéticos; no hay vídeos reales en el repo.
     solo se publican si se piden.
 - El repo es **público**: vídeos, sesiones y nombres reales van solo en `data/` (ignorado por
   git); en el repo solo alias (ATL1, ATL2…). `.gitignore` también excluye `*.mp4`, `*.mov`, `*.pt`.
-- Protocolo de grabación en `docs/protocolo.md` (iPhone 4K60, sin hoja de registro).
+- Consejos de grabación en `docs/protocolo.md`.
 - Windows: `core.autocrlf=true` (no añadir `mixed-line-ending --fix=lf`); en Git Bash los
   acentos de la salida por tubería se ven mal, PowerShell los muestra bien.
