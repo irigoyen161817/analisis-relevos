@@ -51,9 +51,10 @@ relevos pista video.mp4         # mide la pista y localiza la zona de entrega
 ```
 
 `relevos pista` calcula el giro del móvil, mide la pista con las líneas de calle y las marcas de la
-zona, y dice cuánto puede fallar. Guarda junto al vídeo una vista cenital (`.pista.png`) y el vídeo con
-las líneas dibujadas (`.pista.mp4`). Necesita ver las marcas de la zona en al menos tres calles. Tarda
-varios minutos.
+zona, y dice cuánto difieren las calles entre sí. Un fallo común a todas no lo detecta. Si las calles
+difieren más de 0,3 m, no da los límites de la zona. Guarda junto al vídeo una vista cenital
+(`.pista.png`) y el vídeo con las líneas dibujadas (`.pista.mp4`). Necesita ver las marcas de la zona
+en al menos tres calles. Tarda varios minutos.
 
 ### Grabar
 

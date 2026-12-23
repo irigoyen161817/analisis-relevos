@@ -10,7 +10,7 @@ from relevos.camara import ErrorCamara
 from relevos.dibujo import dibujar_ortofoto, dibujar_video
 from relevos.pista import ErrorPista
 from relevos.video import ErrorVideo, info_video
-from relevos.zona import ERROR_ADMISIBLE, medir_video
+from relevos.zona import ERROR_ADMISIBLE, error_de_zona, medir_video
 
 
 def comando_info(args: argparse.Namespace) -> int:
@@ -81,7 +81,7 @@ def comando_pista(args: argparse.Namespace) -> int:
     if not medida.fiable:
         avisos.append(
             "La medida no es fiable: al comprobarla con calles que no se usaron en el ajuste, "
-            f"falla más de {ERROR_ADMISIBLE} m."
+            f"falla más de {ERROR_ADMISIBLE} m. No se dan los límites de la zona."
         )
     if fiable < 90:
         avisos.append(f"La cámara solo se sigue bien en el {fiable:.0f} % del vídeo.")
@@ -105,8 +105,10 @@ def comando_pista(args: argparse.Namespace) -> int:
                 "inicio_u": _metros(z.inicio),
                 "centro_u": _metros(z.centro),
                 "fin_u": _metros(z.fin),
+                "error_m": _metros(error_de_zona(z, pista.forma)),
             }
             for z in medida.zonas
+            if medida.fiable
         ],
         "avisos": avisos,
     }
@@ -120,8 +122,9 @@ def comando_pista(args: argparse.Namespace) -> int:
     if datos["error_zona_m"] is None:
         print("Comprobación: no hay calles suficientes para comprobar la medida")
     else:
-        print(f"Comprobación: {100 * error:.0f} cm de error máximo en las calles comprobadas")
-    print(f"Zona:         se reconoce en {len(medida.zonas)} calles")
+        print(f"Comprobación: {100 * error:.0f} cm de diferencia máxima entre calles")
+    if medida.fiable:
+        print(f"Zona:         se reconoce en {len(medida.zonas)} calles")
     if guardados:
         print(f"Guardado:     {' y '.join(guardados)}")
     for aviso in avisos:

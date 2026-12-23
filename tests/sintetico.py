@@ -211,12 +211,15 @@ def crear_escena(
     ajenas=(),
     recta_despues=True,
     largos=(20.0, 10.0),
+    pintadas=None,
 ) -> Escena:
+    """`pintadas` son las marcas que se dibujan en cada calle, si no son las de la zona real."""
     ruta = Path(ruta)
     rng = np.random.default_rng(1)
     forma = mixta(distancia, curvatura, transicion, recta_despues)
     limites = zonas_de(forma, centro, escalon, sentido, largos)
-    mundo = _Mundo(forma, limites if zonas else {}, color_pista, lineas, color_zona, ajenas)
+    dibujadas = (pintadas or limites) if zonas else {}
+    mundo = _Mundo(forma, dibujadas, color_pista, lineas, color_zona, ajenas)
     n = round(fps * segundos)
     t = np.linspace(0, 1, n)
     suave = t * t * (3 - 2 * t)

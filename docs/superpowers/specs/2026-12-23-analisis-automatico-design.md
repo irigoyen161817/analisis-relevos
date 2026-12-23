@@ -80,15 +80,17 @@ sentido de carrera.
    inicio y a 10 m del final.
 4. Repite el ajuste obligando a que se cumplan esos 20 y 10 m en las calles donde se ven.
 
-El tercer paso da también el sentido de carrera: el lado de 20 m es el del inicio.
+El tercer paso da también el sentido de carrera: el lado de 20 m es el del inicio. Si el giro del móvil
+es claro y dice lo contrario, no hay medida.
 
 El vídeo puede ser de cualquiera de las tres postas. No se supone el lugar, ni si la zona está en
 curva, en recta o entre las dos, ni el color o la forma de las marcas.
 
 **Cambio del 2026-12-23**: al principio la escala salía solo del ancho de calle. En el vídeo grabado
 a unos 15 m, eso daba distancias un 20-40 % largas, porque un error mínimo del horizonte cambia mucho
-la escala a lo largo. Para no perder la comprobación independiente, se ajusta con unas calles y se
-comprueba con las demás. Si no hay marcas suficientes, no hay medida en metros.
+la escala a lo largo. Para poder comprobar la medida, se ajusta con unas calles y se comprueba con
+las demás. Eso detecta que las calles no coinciden, pero no un fallo común a todas. Si no hay marcas
+suficientes, no hay medida en metros.
 
 ### 5.3 Atletas (`atletas.py`)
 

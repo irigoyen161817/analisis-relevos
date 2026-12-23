@@ -6,6 +6,7 @@ proporción identifica las marcas y el sentido de carrera sin suponer su color n
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from itertools import combinations
 
 import cv2
 import numpy as np
@@ -156,8 +157,8 @@ def reconocer_zonas(marcas: list[Marca], forma: FormaPista, sentido: int = 0) ->
         return []
     if dudoso and sin_giro:
         raise ErrorPista(
-            "No se sabe hacia dónde se corre: solo se ven el inicio y la línea central de la zona, "
-            "y el móvil apenas gira."
+            "No se sabe hacia dónde se corre: las marcas de la zona valen para los dos sentidos y "
+            "el móvil apenas gira."
         )
     return zonas
 
@@ -239,7 +240,10 @@ class Medida:
     sentido: int
     """1 si se corre hacia u positivo, -1 si se corre hacia u negativo."""
     error_zona_m: float
-    """Mayor fallo de los 20, 10 y 30 m en calles que no se usaron para ajustar."""
+    """Mayor fallo de los 20, 10 y 30 m en calles que no se usaron para ajustar.
+
+    Mide si las calles coinciden entre sí: no detecta un fallo común a todas.
+    """
     ortofoto: Ortofoto
     avisos: list[str] = field(default_factory=list)
 
@@ -406,12 +410,67 @@ def _exigir_encaje(pista: PistaMedida, inicial: PistaMedida) -> None:
         )
 
 
-def _sentido_del_giro(pista: PistaMedida) -> int:
+def sentido_del_giro(pista: PistaMedida) -> int:
     """Quien graba sigue a los atletas: si gira a la derecha, corren hacia u positivo."""
     frentes = np.array([c.rotacion[2] for c in pista.camaras])
     rumbos = np.unwrap(np.arctan2(frentes[:, 0], frentes[:, 1]))
     giro = rumbos[-1] - rumbos[0]
     return int(np.sign(giro)) if abs(giro) > GIRO_MINIMO else 0
+
+
+def decidir_sentido(
+    marcas: list[Marca], forma: FormaPista, zonas: list[Zona], giro: int
+) -> tuple[int, list[str]]:
+    """Sentido de carrera y avisos, tras contrastar las marcas con el giro del móvil.
+
+    Hasta 2018 la zona empezaba a 10 m de la línea central. Si esas marcas siguen pintadas y la
+    línea central no se ve, también hay 20 y 10 m, pero al revés.
+    """
+    sentido = _sentido_de(zonas)
+    if giro == 0:
+        return sentido, [
+            "El móvil apenas gira: el sentido de carrera sale solo de las marcas de la zona."
+        ]
+    if sentido != giro:
+        raise ErrorPista(
+            "Las marcas de la zona indican un sentido de carrera y el giro del móvil, el "
+            "contrario. Quizá queden marcas de la zona antigua o no se vea la línea central."
+        )
+    if _sentido_de(reconocer_zonas(marcas, forma, -giro)) != sentido:
+        return sentido, [
+            "El sentido de carrera se ha deducido del giro del móvil, porque las marcas de la zona "
+            "valen para los dos."
+        ]
+    return sentido, []
+
+
+def error_de_zona(zona: Zona, forma: FormaPista) -> float | None:
+    """Lo que más falla una distancia de 20, 10 o 30 m en una calle; None si no hay dos límites."""
+    v = separacion_de_medida(forma, zona.calle)
+    vistos = [
+        (sitio, u)
+        for sitio, u in zip(_SITIOS, (zona.inicio, zona.centro, zona.fin), strict=True)
+        if u is not None
+    ]
+    fallos = [
+        abs(abs(forma.longitud(u, w, v)) - (b - a)) for (a, u), (b, w) in combinations(vistos, 2)
+    ]
+    return float(max(fallos)) if fallos else None
+
+
+def _separar_dudosas(zonas: list[Zona], forma: FormaPista) -> tuple[list[Zona], list[str]]:
+    """Zonas que cumplen las distancias o no se pueden comprobar, y un aviso por cada una que no."""
+    buenas, avisos = [], []
+    for zona in zonas:
+        error = error_de_zona(zona, forma)
+        if error is not None and error > ERROR_ADMISIBLE:
+            avisos.append(
+                f"No se da la zona de la calle {zona.calle}: sus marcas se apartan "
+                f"{error:.1f} m de las distancias reglamentarias."
+            )
+        else:
+            buenas.append(zona)
+    return buenas, avisos
 
 
 def _comprobar(pista, inicial, giro, puntos, tamano, observaciones) -> float:
@@ -448,7 +507,7 @@ def medir_video(info: InfoVideo) -> Medida:
     for vuelta in range(VUELTAS + 1):
         orto = crear_ortofoto(fotos, pista)
         marcas = buscar_marcas(orto)
-        giro_movil = _sentido_del_giro(pista)
+        giro_movil = sentido_del_giro(pista)
         zonas = reconocer_zonas(marcas, pista.forma, giro_movil)
         if not zonas:
             raise ErrorPista(
@@ -466,20 +525,15 @@ def medir_video(info: InfoVideo) -> Medida:
         pista = ajustar_con_marcas(pista, giro, puntos, tamano, observaciones)
     _exigir_encaje(pista, inicial)
 
-    sentido = _sentido_de(zonas)
-    avisos = []
-    if giro_movil and _sentido_de(reconocer_zonas(marcas, pista.forma, -giro_movil)) != sentido:
-        avisos.append(
-            "El sentido de carrera se ha deducido del giro del móvil, porque no se ve bien el "
-            "final de la zona."
-        )
+    sentido, avisos = decidir_sentido(marcas, pista.forma, zonas, giro_movil)
+    zonas, dudosas = _separar_dudosas(zonas, pista.forma)
     return Medida(
         pista=pista,
         zonas=zonas,
         sentido=sentido,
         error_zona_m=_comprobar(pista, inicial, giro, puntos, tamano, observaciones),
         ortofoto=orto,
-        avisos=avisos,
+        avisos=avisos + dudosas,
     )
 
 

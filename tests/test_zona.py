@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
-from sintetico import CALLES, crear_escena, mixta, zonas_de
+from sintetico import CALLES, avanzar, crear_escena, mixta, separacion_de_medida, zonas_de
 
-from relevos.geometria import FormaPista
+from relevos.geometria import Camara, FormaPista, rotacion_mirando
 from relevos.pista import ErrorPista, Observacion, PistaMedida
 from relevos.video import info_video
 from relevos.zona import (
@@ -11,10 +11,13 @@ from relevos.zona import (
     buscar_marcas,
     cargar_fotos,
     crear_ortofoto,
+    decidir_sentido,
+    error_de_zona,
     exigir_calles,
     localizar_marcas,
     medir_video,
     reconocer_zonas,
+    sentido_del_giro,
 )
 
 # Las tres postas: final de curva, entrada en curva y final de curva otra vez, vistas desde
@@ -34,12 +37,12 @@ def marcas_de(forma, escalon, sentido, calles=range(CALLES), visibles=(-25, 25),
     return zonas, marcas + [Marca(k, u) for k, u in ajenas]
 
 
-def comprobar(zonas, reales, minimo):
+def comprobar(zonas, reales, minimo, margen=0.05):
     vistas = 0
     for z in zonas:
         for medido, real in zip((z.inicio, z.centro, z.fin), reales[z.calle], strict=True):
             if medido is not None:
-                assert medido == pytest.approx(real, abs=0.05)
+                assert medido == pytest.approx(real, abs=margen)
                 vistas += 1
     assert vistas >= minimo
 
@@ -79,6 +82,77 @@ def test_las_marcas_mandan_sobre_el_giro():
     forma = POSTAS["curva"]
     reales, marcas = marcas_de(forma, 3.8, 1)
     comprobar(reconocer_zonas(marcas, forma, sentido=-1), reales, minimo=14)
+
+
+def marcas_antiguas(forma, zonas):
+    """Hasta 2018 la zona empezaba a 10 m de la línea central, que aquí se ha borrado."""
+    antiguas = {}
+    for k, (inicio, centro, fin) in zonas.items():
+        lado = np.sign(fin - inicio)
+        viejo = avanzar(forma, centro, -10.0 * lado, separacion_de_medida(forma, k))
+        antiguas[k] = (inicio, viejo, fin)
+    return antiguas
+
+
+@pytest.mark.parametrize("sentido", [1, -1])
+def test_si_el_giro_contradice_a_las_marcas_no_hay_medida(sentido):
+    # Al revés, las marcas antiguas también están a 20 y 10 m.
+    forma = POSTAS["curva_a_recta"]
+    pintadas = marcas_antiguas(forma, zonas_de(forma, 0.0, 3.5, sentido))
+    marcas = [Marca(k, u) for k, limites in pintadas.items() for u in limites if abs(u) < 25]
+    zonas = reconocer_zonas(marcas, forma, sentido)
+    with pytest.raises(ErrorPista, match="contrario"):
+        decidir_sentido(marcas, forma, zonas, sentido)
+
+
+@pytest.mark.parametrize("sentido", [1, -1])
+def test_sin_giro_se_avisa_de_que_el_sentido_sale_solo_de_las_marcas(sentido):
+    forma = POSTAS["curva"]
+    _, marcas = marcas_de(forma, 3.8, sentido)
+    zonas = reconocer_zonas(marcas, forma)
+    hallado, avisos = decidir_sentido(marcas, forma, zonas, 0)
+    assert hallado == sentido
+    assert len(avisos) == 1 and "apenas gira" in avisos[0]
+
+
+def test_si_el_giro_y_las_marcas_coinciden_no_hay_aviso():
+    forma = POSTAS["curva"]
+    _, marcas = marcas_de(forma, 3.8, -1)
+    zonas = reconocer_zonas(marcas, forma, -1)
+    assert decidir_sentido(marcas, forma, zonas, -1) == (-1, [])
+
+
+def test_si_decide_el_giro_se_avisa():
+    forma = POSTAS["curva"]
+    reales = zonas_de(forma, 0.0, 3.5, 1)
+    marcas = [Marca(k, u) for k in range(1, 5) for u in reales[k][:2]]
+    zonas = reconocer_zonas(marcas, forma, 1)
+    sentido, avisos = decidir_sentido(marcas, forma, zonas, 1)
+    assert sentido == 1
+    assert len(avisos) == 1 and "giro del móvil" in avisos[0]
+
+
+@pytest.mark.parametrize(("grados", "esperado"), [(60, 1), (-60, -1), (10, 0)])
+def test_el_giro_a_la_derecha_es_correr_hacia_u_positivo(grados, esperado):
+    rumbos = np.radians(np.linspace(-grados / 2, grados / 2, 9))
+    camaras = [Camara(1.6, rotacion_mirando(r, -0.07, 0.0), 1000.0, (640, 360)) for r in rumbos]
+    pista = PistaMedida(POSTAS["recta"], camaras, np.ones(9, bool), 0.0, CALLES, np.zeros(0))
+    assert sentido_del_giro(pista) == esperado
+
+
+@pytest.mark.parametrize("posta", POSTAS)
+def test_el_error_de_una_calle_es_lo_que_falla_su_peor_distancia(posta):
+    forma = POSTAS[posta]
+    inicio, centro, fin = zonas_de(forma, 0.0)[3]
+    v = separacion_de_medida(forma, 3)
+    assert error_de_zona(Zona(3, inicio, centro, fin), forma) < 0.01
+    movido = avanzar(forma, fin, 0.5, v)
+    assert error_de_zona(Zona(3, inicio, centro, movido), forma) == pytest.approx(0.5, abs=0.01)
+    assert error_de_zona(Zona(3, inicio, None, movido), forma) == pytest.approx(0.5, abs=0.01)
+
+
+def test_con_un_solo_limite_no_se_puede_comprobar_la_calle():
+    assert error_de_zona(Zona(3, None, 1.0, None), POSTAS["recta"]) is None
 
 
 def test_no_confunde_las_marcas_ajenas():
@@ -207,6 +281,32 @@ def test_mide_la_zona_desde_el_video(tmp_path):
     assert medida.sentido == -1
     assert medida.error_zona_m < 0.3
     assert len(medida.zonas) >= 4
+    comprobar(medida.zonas, escena.zonas, minimo=9, margen=0.15)
+
+
+def test_marcas_antiguas_sin_linea_central_no_invierten_la_zona(tmp_path):
+    forma = mixta(6.0, -1 / 37, 3.0)
+    escena = crear_escena(
+        tmp_path / "e.mp4", curvatura=-1 / 37, transicion=3.0, fps=30, giro_grados=110,
+        escalon=3.5, centro=2.0, pintadas=marcas_antiguas(forma, zonas_de(forma, 2.0, 3.5)),
+    )  # fmt: skip
+    with pytest.raises(ErrorPista, match="contrario"):
+        medir_video(info_video(escena.ruta))
+
+
+def test_no_se_da_la_zona_de_una_calle_mal_pintada(tmp_path):
+    forma = mixta(6.0, -1 / 37, 3.0)
+    pintadas = zonas_de(forma, 5.0, 3.5)
+    inicio, centro, fin = pintadas[1]
+    pintadas[1] = (inicio, centro, fin + 0.5)
+    escena = crear_escena(
+        tmp_path / "e.mp4", curvatura=-1 / 37, transicion=3.0, fps=30, giro_grados=110,
+        escalon=3.5, pintadas=pintadas,
+    )  # fmt: skip
+    medida = medir_video(info_video(escena.ruta))
+    assert 1 not in {z.calle for z in medida.zonas}
+    assert any("calle 1" in aviso for aviso in medida.avisos)
+    comprobar(medida.zonas, escena.zonas, minimo=8, margen=0.15)
 
 
 def test_rayas_que_no_son_la_zona_no_dan_una_medida_falsa(tmp_path):

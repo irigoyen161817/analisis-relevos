@@ -1,7 +1,8 @@
 """Pista en metros a partir de las líneas de calle de todo el vídeo.
 
 Como la cámara solo gira, los puntos de todos los fotogramas se juntan como si fueran de
-una sola imagen panorámica y se ajusta una única pista. La escala sale del ancho de calle.
+una sola imagen panorámica y se ajusta una única pista. La escala sale del ancho de calle y, al
+repetir el ajuste, también de las marcas de la zona.
 """
 
 from dataclasses import dataclass, field

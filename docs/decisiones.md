@@ -112,7 +112,14 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   comprueba con las demás. El lado de 20 m da el sentido de carrera. Vale para cualquiera de las tres
   postas: no se supone el lugar, ni el color o la forma de las marcas.
   Si al imponer las marcas las líneas de calle encajan bastante peor, no eran las de la zona y no hay
-  medida. Tampoco la hay si no se puede saber el sentido.
+  medida. Tampoco la hay si no se puede saber el sentido, o si el giro del móvil es claro y contradice
+  a las marcas: en una pista con las marcas anteriores a 2018 y la línea central borrada, los 20 y 10 m
+  también salen, pero al revés. Si el móvil apenas gira, el sentido sale solo de las marcas y se avisa.
+  La zona de una calle que se aparta más de 0,3 m de esas distancias no se da. Si la medida no es
+  fiable, no se da ninguna: quedan el error, los datos de la pista y los dibujos, para ver qué ha fallado.
+- **Qué comprueba el error**: que las calles coincidan entre sí. No detecta un fallo común a todas, como
+  unas marcas a otra distancia. En escenas sintéticas, unas marcas a 18 y 9 m vistas desde 12 m pasan
+  por buenas. Solo lo detectan las distancias anotadas a mano, que hay en uno de los dos vídeos.
 - **Motivo**: con solo el ancho de calle, un vídeo grabado a 15 m daba distancias un 20-40 % largas.
 - **Descartado**: homografía por tramos con platillos; usar la altura de los atletas como escala, que
   queda solo para decir «acercar» o «alejar» cuando no se vean las líneas.
@@ -200,7 +207,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Ancho de calle | 1,22 m | D-04 |
 | Longitud de la zona | 30 m, con la línea central a 20 m del inicio | D-04 |
 | Desajuste admisible de las líneas con las marcas | 0,06 m o 1,8 veces el inicial, y nunca más de 0,15 m | D-04, `zona.py` |
-| Error admisible al medir la zona | 0,3 m | Control de precisión de F3 |
+| Error admisible al medir la zona | 0,3 m, en el conjunto y en cada calle | Control de precisión de F3 |
+| Giro mínimo del móvil para saber el sentido | 20° | D-04, `zona.py` |
 | Punto del pase objetivo (`L`) | 20 m | D-08 |
 | Zona objetivo del pase | 15-20 m | D-09 |
 | Distancia libre objetivo (`d_libre`) | 1,2 m | D-08 |
@@ -212,6 +220,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 
 - ¿Se mantiene la precisión en otras pistas y postas? Los pesos del ajuste se eligieron con solo dos
   vídeos, de la misma pista. (#7)
+- ¿Hay un sesgo común a todas las calles? En el vídeo a 4K, los tres tramos de 10 m anotados a mano salen
+  entre 0,07 y 0,13 m cortos. En el otro no hay distancias anotadas. (#7)
 - ¿Se puede bajar de 2-4 minutos por vídeo? Lo más lento es emparejar el fondo y repetir ajustes.
 - ¿Cuánto falsea las medidas que quien graba se desplace despacio? En un vídeo sintético, moverse 1 m
   en 4 s no se detecta y da 0,6° de error en el giro. (#54)
@@ -239,3 +249,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-23** — F3 cumple el control de precisión con las marcas de 20 y 10 m (#54). Se añaden al
   modelo el brazo de quien graba, la inclinación lateral de la pista y los tramos de distinto radio.
   Si las marcas valen para los dos sentidos, desempata el giro del móvil, que sigue a los atletas.
+- **2026-12-24** — La revisión de #54 encuentra que unas marcas antiguas podían invertir la zona sin
+  avisar, y que una calle mal pintada salía junto a un error bajo. Ahora no hay medida si el giro del
+  móvil contradice a las marcas, y cada calle se comprueba por separado (D-04).
