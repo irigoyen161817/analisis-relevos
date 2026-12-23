@@ -100,7 +100,7 @@ class _Mundo:
         color = np.empty((len(xy), 3), np.float32)
         color[:] = CESPED
         color[(v > -0.4) & (v < CALLES * ANCHO_CALLE + 0.4)] = self.color_pista
-        color += 6 * _muestrear(self.ruido, xy[:, 0], xy[:, 1], 8)[:, None]
+        color += 16 * _muestrear(self.ruido, xy[:, 0], xy[:, 1], 12)[:, None]
         if not self.lineas:
             return color
         # Tamaño en el suelo de un píxel, a lo largo y a lo ancho: sin él las líneas lejanas
