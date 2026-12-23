@@ -174,6 +174,7 @@ def crear_escena(
     tamano=(1280, 720),
     atletas=False,
     desplazamiento=0.0,
+    camina_desde=0.0,
     lineas=True,
     zonas=True,
 ) -> Escena:
@@ -203,7 +204,8 @@ def crear_escena(
         if pano is None:
             chico = (tamano[0] // 2, tamano[1] // 2)
             media = Camara(ALTURA, camara.rotacion, camara.focal / 2, (chico[0] / 2, chico[1] / 2))
-            origen = (desplazamiento * (t[i] - 0.5), 0.0)
+            avance = max(t[i] - camina_desde, 0) / (1 - camina_desde)
+            origen = (desplazamiento * (avance - 0.5), 0.0)
             rayos = _rayos(media, chico)[: chico[1], : chico[0]]
             imagen = mundo.color(rayos, origen, media.focal).astype(np.uint8)
             imagen = cv2.resize(imagen, tamano, interpolation=cv2.INTER_LINEAR)

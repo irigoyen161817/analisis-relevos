@@ -5,12 +5,13 @@ cualquier distancia y basta una rotación por fotograma.
 """
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import breadth_first_order, connected_components
 from scipy.spatial.transform import Rotation, Slerp
 
 from relevos.video import InfoVideo
@@ -26,6 +27,7 @@ COINCIDENCIA_MINIMA = 0.5
 ERROR_SUELO = 4.0
 PUNTOS_SUELO = 30
 PUNTOS_POR_PAREJA = 60
+EVALUACIONES_MAXIMAS = 100
 # Focal habitual de la cámara principal de un móvil en vídeo, respecto al ancho.
 FOCAL_TIPICA = 0.8
 
@@ -37,7 +39,7 @@ class ErrorCamara(Exception):
 @dataclass
 class GiroCamara:
     rotaciones: np.ndarray
-    """De la cámara en el fotograma 0 a la de cada fotograma."""
+    """De la cámara en el primer fotograma con giro conocido a la de cada fotograma."""
     focales: np.ndarray
     """En píxeles del vídeo original."""
     residuos: np.ndarray
@@ -119,6 +121,18 @@ def _emparejar(info, claves, mascaras, escala) -> list[_Pareja]:
     return parejas
 
 
+def _enlaces(parejas, n):
+    """Matriz con el número (desde 1) de la pareja que une cada dos claves."""
+    filas, columnas = [p.i for p in parejas], [p.j for p in parejas]
+    return coo_matrix((np.arange(len(parejas)) + 1, (filas, columnas)), (n, n)).tocsr()
+
+
+def _grupo_mayor(parejas, n) -> np.ndarray:
+    """Claves del mayor grupo unido por parejas: entre dos grupos no se conoce el giro."""
+    _, grupo = connected_components(_enlaces(parejas, n), directed=False)
+    return np.flatnonzero(grupo == np.argmax(np.bincount(grupo)))
+
+
 def _rayos(puntos, focal, centro):
     plano = (puntos - centro) / np.reshape(focal, (-1, 1))
     rayos = np.column_stack([plano, np.ones(len(plano))])
@@ -159,12 +173,14 @@ def _focal_inicial(parejas, centro) -> float:
 def _ajustar(parejas, n, centro):
     """Ajuste global de la rotación y la focal de cada clave."""
     focal = _focal_inicial(parejas, centro)
-    contiguas = {p.i: p for p in parejas if p.j == p.i + 1}
-    iniciales = [np.eye(3)]
-    for i in range(n - 1):
-        paso = _girar(*contiguas[i].buenas, focal, centro) if i in contiguas else np.eye(3)
-        iniciales.append(paso @ iniciales[-1])
-    iniciales = Rotation.from_matrix(np.array(iniciales))
+    enlaces = _enlaces(parejas, n)
+    orden, previa = breadth_first_order(enlaces, 0, directed=False)
+    iniciales = np.tile(np.eye(3), (n, 1, 1))
+    for k in orden[1:]:
+        i, j = sorted((previa[k], k))
+        paso = _girar(*parejas[enlaces[i, j] - 1].buenas, focal, centro)
+        iniciales[k] = (paso if k == j else paso.T) @ iniciales[previa[k]]
+    iniciales = Rotation.from_matrix(iniciales)
 
     rng = np.random.default_rng(0)
     a, b, ia, ib = [], [], [], []
@@ -209,8 +225,18 @@ def _ajustar(parejas, n, centro):
     filas, columnas = np.concatenate(filas), np.concatenate(columnas)
     patron = coo_matrix((np.ones(len(filas)), (filas, columnas)), (base + 2 * n + 2, 4 * n))
     solucion = least_squares(
-        residuos, np.zeros(4 * n), jac_sparsity=patron, loss="soft_l1", x_scale="jac", max_nfev=30
+        residuos,
+        np.zeros(4 * n),
+        jac_sparsity=patron,
+        loss="soft_l1",
+        x_scale="jac",
+        ftol=1e-6,
+        max_nfev=EVALUACIONES_MAXIMAS,
     )
+    if solucion.status == 0:
+        raise ErrorCamara(
+            "No se puede calcular el giro de la cámara: el ajuste no llega a una solución estable."
+        )
     return separar(solucion.x)
 
 
@@ -225,12 +251,15 @@ def estimar_giro(
     escala = ANCHO_ANALISIS / info.ancho
     centro = np.array([info.ancho, info.alto]) * escala / 2
     parejas = _emparejar(info, claves, mascaras, escala)
-    n = len(claves)
-    if n < 2 or len({p.i for p in parejas} | {p.j for p in parejas}) < n / 2:
+    grupo = _grupo_mayor(parejas, len(claves))
+    n = len(grupo)
+    if n < 2 or n < len(claves) / 2:
         raise ErrorCamara(
             "No se puede seguir el movimiento de la cámara: el fondo no tiene detalle suficiente "
             "o la imagen sale movida."
         )
+    posicion = {int(k): i for i, k in enumerate(grupo)}
+    parejas = [replace(p, i=posicion[p.i], j=posicion[p.j]) for p in parejas if p.i in posicion]
     giros, focales = _ajustar(parejas, n, centro)
 
     errores, coincidencia = [[] for _ in range(n)], [[] for _ in range(n)]
@@ -244,17 +273,19 @@ def estimar_giro(
             errores[k].append(np.median(np.linalg.norm(e, axis=1)))
             coincidencia[k].append(np.mean(e_todas < 3))
         suelo = p.todas[0][:, 1] > 1.1 * centro[1]
-        if p.j == p.i + 1 and suelo.sum() >= PUNTOS_SUELO:
+        if grupo[p.j] == grupo[p.i] + 1 and suelo.sum() >= PUNTOS_SUELO:
             if np.mean(e_todas[suelo] < ERROR_SUELO) < COINCIDENCIA_MINIMA:
                 camina[[p.i, p.j]] = True
     residuo = np.array([np.median(e) if e else np.inf for e in errores])
     acuerdo = np.array([np.median(c) if c else 0.0 for c in coincidencia])
     buena = (residuo <= RESIDUO_MAXIMO) & (acuerdo >= COINCIDENCIA_MINIMA) & ~camina
 
-    marcas = info.timestamps[claves]
+    marcas = info.timestamps[claves[grupo]]
     tiempos = np.clip(info.timestamps, marcas[0], marcas[-1])
     siguiente = np.clip(np.searchsorted(marcas, tiempos), 1, n - 1)
-    fiable = buena[siguiente] & buena[siguiente - 1]
+    seguidas = np.diff(grupo) == 1
+    fiable = buena[siguiente] & buena[siguiente - 1] & seguidas[siguiente - 1]
+    fiable &= tiempos == info.timestamps
     if np.mean(fiable) < 0.5:
         raise ErrorCamara(
             "No se puede seguir el movimiento de la cámara en la mayor parte del vídeo: hay que "
