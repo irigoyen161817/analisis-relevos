@@ -46,11 +46,11 @@ directo y página web o aplicación móvil.
 - **F1 Entorno**: terminada. Paquete, CLI, CI, hooks, plantillas y `relevos info`.
 - **Cambio de enfoque** (#52): análisis automático sin platillos. Diseño en la
   [spec](superpowers/specs/2026-12-23-analisis-automatico-design.md).
-- **En curso**: F3 Cámara y pista, con su
-  [plan](superpowers/plans/2026-12-23-camara-y-pista.md). Termina con un control de precisión: si la
-  pista no se mide con el error previsto en los vídeos reales, se para y se replantea. El giro de la
-  cámara (#53) está hecho: en los dos vídeos reales, el 100 % de los fotogramas es fiable y el error
-  mediano es de 0,34 y 0,28 px (con la imagen a 1280 px de ancho).
+- **F3 Cámara y pista** (#53, #54): `relevos pista` mide la pista y localiza la zona sin ayuda. Cumple
+  el control de precisión en los dos vídeos reales: al medir calles que no se usan en el ajuste, el
+  peor fallo es de 0,16 m (vídeo 1) y 0,27 m (vídeo 2, en la calle más alejada). Marcas anotadas a
+  mano lo confirman. Tarda de 2 a 4 minutos por vídeo.
+- **Siguiente**: F4 Atletas (#22), que necesita su plan.
 - **Vídeos**: hay dos en `data/`, grabados con el móvil en mano (720p a 60 fps y 4K a 30 fps).
 
 ## 2. Hoja de ruta
@@ -91,6 +91,8 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   siempre las marcas de tiempo reales (`InfoVideo.timestamps`), nunca `índice / fps`.
 - **Motivo**: a 30 fps, el que llega avanza cerca de un pie por fotograma. Los móviles graban con
   frecuencia variable.
+- **También se corrige** el arco que describe el móvil al girar el cuerpo (unos 0,4 m): sin eso, la
+  curva y las distancias salen falseadas.
 - **Descartado**: trípode; comparar cada vídeo con un fotograma de referencia.
 
 ### D-03 · Coordenadas de pista
@@ -105,10 +107,20 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 #54
 
 - **Decisión**: un solo ajuste con las líneas de todo el vídeo da la posición de la cámara y la forma
-  de la pista (recta, arco o arco que pasa a recta). La escala sale del ancho de calle, 1,22 m. Los
-  30 m de la zona no fijan la escala: sirven para comprobarla.
-- **Motivo**: las líneas de calle están en cualquier pista. Una distancia conocida que no se usa en el
-  ajuste delata los errores sin que nadie los revise.
+  de la pista (tramos rectos y curvos). La escala sale del ancho de calle, 1,22 m, y de las marcas de
+  la zona: la línea central está a 20 m del inicio y a 10 m del final. Se ajusta con unas calles y se
+  comprueba con las demás. El lado de 20 m da el sentido de carrera. Vale para cualquiera de las tres
+  postas: no se supone el lugar, ni el color o la forma de las marcas.
+  Si al imponer las marcas las líneas de calle encajan bastante peor, no eran las de la zona y no hay
+  medida. Tampoco la hay si no se puede saber el sentido, o si el giro del móvil es claro y contradice
+  a las marcas: en una pista con las marcas anteriores a 2018 y la línea central borrada, los 20 y 10 m
+  también salen, pero al revés. Si el móvil apenas gira, el sentido sale solo de las marcas y se avisa.
+  La zona de una calle que se aparta más de 0,3 m de esas distancias no se da. Si la medida no es
+  fiable, no se da ninguna: quedan el error, los datos de la pista y los dibujos, para ver qué ha fallado.
+- **Qué comprueba el error**: que las calles coincidan entre sí. No detecta un fallo común a todas, como
+  unas marcas a otra distancia. En escenas sintéticas, unas marcas a 18 y 9 m vistas desde 12 m pasan
+  por buenas. Solo lo detectan las distancias anotadas a mano, que hay en uno de los dos vídeos.
+- **Motivo**: con solo el ancho de calle, un vídeo grabado a 15 m daba distancias un 20-40 % largas.
 - **Descartado**: homografía por tramos con platillos; usar la altura de los atletas como escala, que
   queda solo para decir «acercar» o «alejar» cuando no se vean las líneas.
 
@@ -193,8 +205,10 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Error máximo del giro para ser fiable | 2 px, con la imagen a 1280 px de ancho | D-02, `camara.py` |
 | Parte mínima del vídeo con giro fiable | La mitad | D-02, `camara.py` |
 | Ancho de calle | 1,22 m | D-04 |
-| Longitud de la zona | 30 m | D-04 |
-| Error admisible al medir la zona | 0,3 m | Control de precisión de F3 |
+| Longitud de la zona | 30 m, con la línea central a 20 m del inicio | D-04 |
+| Desajuste admisible de las líneas con las marcas | 0,06 m o 1,8 veces el inicial, y nunca más de 0,15 m | D-04, `zona.py` |
+| Error admisible al medir la zona | 0,3 m, en el conjunto y en cada calle | Control de precisión de F3 |
+| Giro mínimo del móvil para saber el sentido | 20° | D-04, `zona.py` |
 | Punto del pase objetivo (`L`) | 20 m | D-08 |
 | Zona objetivo del pase | 15-20 m | D-09 |
 | Distancia libre objetivo (`d_libre`) | 1,2 m | D-08 |
@@ -204,8 +218,11 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 
 ## 5. Preguntas abiertas
 
-- ¿Se mide la zona con 0,3 m de error o menos en los vídeos reales? (#54)
-- ¿Las marcas amarillas de la pista de pruebas son los límites de la zona de 4x100? (#54)
+- ¿Se mantiene la precisión en otras pistas y postas? Los pesos del ajuste se eligieron con solo dos
+  vídeos, de la misma pista. (#7)
+- ¿Hay un sesgo común a todas las calles? En el vídeo a 4K, los tres tramos de 10 m anotados a mano salen
+  entre 0,07 y 0,13 m cortos. En el otro no hay distancias anotadas. (#7)
+- ¿Se puede bajar de 2-4 minutos por vídeo? Lo más lento es emparejar el fondo y repetir ajustes.
 - ¿Cuánto falsea las medidas que quien graba se desplace despacio? En un vídeo sintético, moverse 1 m
   en 4 s no se detecta y da 0,6° de error en el giro. (#54)
 - ¿Qué objeto es la marca de salida en cada vídeo, y a cuántos pies estaba? (#7, #24)
@@ -226,3 +243,12 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-23** — Giro de la cámara con el fondo (#53). La revisión encuentra que un corte del fondo
   de 0,5 s dejaba el resto del vídeo mal girado y marcado como fiable; ahora solo se usa la parte más
   larga (D-02).
+- **2026-12-23** — Primer control de precisión (#54): el giro de la cámara es fiable, pero el ancho de
+  calle no basta para medir a lo largo. El usuario aprueba usar los 20 y 10 m de la línea central, y
+  recuerda que el vídeo puede ser de cualquier posta (D-04).
+- **2026-12-23** — F3 cumple el control de precisión con las marcas de 20 y 10 m (#54). Se añaden al
+  modelo el brazo de quien graba, la inclinación lateral de la pista y los tramos de distinto radio.
+  Si las marcas valen para los dos sentidos, desempata el giro del móvil, que sigue a los atletas.
+- **2026-12-24** — La revisión de #54 encuentra que unas marcas antiguas podían invertir la zona sin
+  avisar, y que una calle mal pintada salía junto a un error bajo. Ahora no hay medida si el giro del
+  móvil contradice a las marcas, y cada calle se comprueba por separado (D-04).

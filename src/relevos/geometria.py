@@ -5,7 +5,7 @@ cercano de la línea de referencia. Sobre la pista, `u` es la longitud de arco d
 (0 en el punto más cercano) y `v` la separación lateral, positiva al alejarse de la cámara.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -50,55 +50,80 @@ class _Tramo:
 
 @dataclass(frozen=True)
 class FormaPista:
-    distancia: float
-    """Metros de la cámara a la línea de referencia."""
-    curvatura: float
-    """En 1/m; positiva si el centro de la curva está al otro lado de la línea."""
-    transicion: float | None = None
-    """`u` donde se juntan curva y recta; None si toda la pista tiene la misma curvatura."""
-    recta_despues: bool = True
+    """Tramos seguidos de curvatura constante: rectas, arcos y sus combinaciones."""
 
-    def _tramos(self) -> tuple[_Tramo, _Tramo | None]:
-        """Tramo anterior y posterior a la transición."""
-        base = (0.0, self.distancia)
-        if self.transicion is None:
-            return _Tramo(base, 0.0, 0.0, self.curvatura), None
-        antes, despues = (self.curvatura, 0.0) if self.recta_despues else (0.0, self.curvatura)
-        t = self.transicion
-        central = _Tramo(base, 0.0, 0.0, antes if t > 0 else despues)
-        union = tuple(central.punto(t, 0.0))
-        otro = _Tramo(union, central.rumbo_en(t), t, despues if t > 0 else antes)
-        return (central, otro) if t > 0 else (otro, central)
+    distancia: float
+    """Metros del origen a la línea de referencia."""
+    curvaturas: tuple[float, ...] = (0.0,)
+    """Una por tramo, en 1/m; positiva si el centro está al otro lado de la línea."""
+    cortes: tuple[float, ...] = ()
+    """`u` donde cambia la curvatura, en orden creciente."""
+    peralte: float = 0.0
+    """Metros que sube el suelo por cada metro de `v`; las pistas caen hacia dentro."""
+
+    def __post_init__(self):
+        if len(self.curvaturas) != len(self.cortes) + 1:
+            raise ValueError("Hace falta una curvatura más que cortes.")
+
+    def _tramos(self) -> list[_Tramo]:
+        central = int(np.searchsorted(self.cortes, 0.0))
+        tramos: list[_Tramo] = [None] * len(self.curvaturas)
+        tramos[central] = _Tramo((0.0, self.distancia), 0.0, 0.0, self.curvaturas[central])
+        for i in range(central + 1, len(tramos)):
+            tramos[i] = self._seguir(tramos[i - 1], self.cortes[i - 1], self.curvaturas[i])
+        for i in range(central - 1, -1, -1):
+            tramos[i] = self._seguir(tramos[i + 1], self.cortes[i], self.curvaturas[i])
+        return tramos
+
+    @staticmethod
+    def _seguir(tramo: _Tramo, corte: float, curvatura: float) -> _Tramo:
+        return _Tramo(tuple(tramo.punto(corte, 0.0)), tramo.rumbo_en(corte), corte, curvatura)
 
     def a_mundo(self, uv: np.ndarray) -> np.ndarray:
         uv = np.asarray(uv, float)
         u, v = uv[..., 0], uv[..., 1]
-        antes, despues = self._tramos()
-        if despues is None:
-            return antes.punto(u, v)
-        return np.where((u < self.transicion)[..., None], antes.punto(u, v), despues.punto(u, v))
+        cual = np.searchsorted(self.cortes, u, side="right")
+        xy = np.empty(uv.shape)
+        for i, tramo in enumerate(self._tramos()):
+            aqui = cual == i
+            xy[aqui] = tramo.punto(u[aqui], v[aqui])
+        return xy
 
     def a_pista(self, xy: np.ndarray) -> np.ndarray:
         xy = np.asarray(xy, float)
-        antes, despues = self._tramos()
-        ua, va = antes.inversa(xy)
-        if despues is None:
-            return np.stack([ua, va], axis=-1)
-        ud, vd = despues.inversa(xy)
-        # Lejos de la pista pueden valer los dos tramos: gana el más cercano.
-        usar_antes = (ua < self.transicion) & ((ud < self.transicion) | (abs(va) < abs(vd)))
-        return np.stack([np.where(usar_antes, ua, ud), np.where(usar_antes, va, vd)], axis=-1)
+        mejor = np.full(xy.shape, np.nan)
+        cercania = np.full(xy.shape[:-1], np.inf)
+        bordes = [-np.inf, *self.cortes, np.inf]
+        for i, tramo in enumerate(self._tramos()):
+            u, v = tramo.inversa(xy)
+            fuera = np.maximum(bordes[i] - u, 0) + np.maximum(u - bordes[i + 1], 0)
+            # Lejos de la pista pueden valer varios tramos: gana el más cercano.
+            coste = abs(v) + 1e3 * fuera
+            gana = coste < cercania
+            mejor[gana] = np.stack([u, v], axis=-1)[gana]
+            cercania = np.where(gana, coste, cercania)
+        return mejor
 
     def rumbo(self, u: np.ndarray) -> np.ndarray:
         """Ángulo de la tangente de la pista respecto al eje x."""
-        antes, despues = self._tramos()
-        if despues is None:
-            return antes.rumbo_en(u)
-        return np.where(u < self.transicion, antes.rumbo_en(u), despues.rumbo_en(u))
+        u = np.asarray(u, float)
+        cual = np.searchsorted(self.cortes, u, side="right")
+        return np.choose(cual, [t.rumbo_en(u) for t in self._tramos()])
 
     def longitud(self, u0: float, u1: float, v: float) -> float:
         """Metros recorridos de u0 a u1 a una separación v constante."""
-        return float((u1 - u0) - v * (self.rumbo(np.array(u1)) - self.rumbo(np.array(u0))))
+        return float((u1 - u0) - v * (self.rumbo(u1) - self.rumbo(u0)))
+
+    def lado_interior(self) -> int:
+        """1 si el interior de la curva queda hacia v positivo, -1 si hacia v negativo."""
+        return 1 if sum(self.curvaturas) > 0 else -1
+
+    def desplazar(self, v0: float) -> "FormaPista":
+        """La misma pista, medida desde la línea de separación v0."""
+        # u también cambia de escala: cada tramo se acorta o se alarga según su curvatura.
+        cortes = tuple(self.longitud(0.0, c, v0) for c in self.cortes)
+        curvaturas = tuple(k / (1 - k * v0) for k in self.curvaturas)
+        return FormaPista(self.distancia + v0, curvaturas, cortes, self.peralte)
 
 
 def rotacion_mirando(rumbo: float, inclinacion: float, alabeo: float) -> np.ndarray:
@@ -127,10 +152,16 @@ class Camara:
     """Mundo -> cámara, con x a la derecha, y hacia abajo y z al frente."""
     focal: float
     centro: tuple[float, float]
+    posicion: tuple[float, float] = (0.0, 0.0)
+
+    def a_escala(self, escala: float) -> "Camara":
+        """La misma cámara para una imagen reducida."""
+        centro = tuple((c + 0.5) * escala - 0.5 for c in self.centro)
+        return replace(self, focal=self.focal * escala, centro=centro)
 
     def proyectar(self, xyz: np.ndarray) -> np.ndarray:
         """Píxel de cada punto del mundo; NaN si queda detrás de la cámara."""
-        p = (np.asarray(xyz, float) - [0.0, 0.0, self.altura]) @ self.rotacion.T
+        p = (np.asarray(xyz, float) - [*self.posicion, self.altura]) @ self.rotacion.T
         z = np.where(p[..., 2:] > 1e-6, p[..., 2:], np.nan)
         return self.focal * p[..., :2] / z + np.asarray(self.centro)
 
@@ -140,4 +171,37 @@ class Camara:
         plano = (px - np.asarray(self.centro)) / self.focal
         rayo = np.concatenate([plano, np.ones_like(plano[..., :1])], axis=-1) @ self.rotacion
         z = np.where(rayo[..., 2:] < -1e-9, rayo[..., 2:], np.nan)
-        return -self.altura * rayo[..., :2] / z
+        return np.asarray(self.posicion) - self.altura * rayo[..., :2] / z
+
+    def ver(self, forma: FormaPista, uv: np.ndarray) -> np.ndarray:
+        """Píxel en el que se ve cada punto (u, v) de la pista."""
+        uv = np.asarray(uv, float)
+        alto = forma.peralte * uv[..., 1:]
+        return self.proyectar(np.concatenate([forma.a_mundo(uv), alto], axis=-1))
+
+    def a_pista(self, forma: FormaPista, px: np.ndarray) -> np.ndarray:
+        """Punto (u, v) de la pista que se ve en cada píxel."""
+        posicion = np.asarray(self.posicion)
+        return cortar_pista(forma, self.al_suelo(px) - posicion, self.altura, posicion)
+
+
+def cortar_pista(forma: FormaPista, llano, altura, posicion) -> np.ndarray:
+    """(u, v) donde cada rayo toca una pista con peralte.
+
+    `llano` es el punto, respecto a la cámara, donde el rayo tocaría un suelo horizontal.
+    """
+    uv = forma.a_pista(llano + posicion)
+    if forma.peralte == 0:
+        return uv
+    # Secante sobre la parte del rayo recorrida al tocar el suelo inclinado: 1 si fuera llano.
+    antes, pendiente = 1.0, forma.peralte / altura
+    fallo_antes = pendiente * uv[..., 1:]
+    ahora = np.clip(1 - fallo_antes, 0.2, 3.0)
+    for _ in range(2):
+        uv = forma.a_pista(llano * ahora + posicion)
+        fallo = ahora - 1 + pendiente * uv[..., 1:]
+        cambio = fallo - fallo_antes
+        paso = np.where(abs(cambio) > 1e-12, fallo * (ahora - antes) / (cambio + 1e-300), 0.0)
+        antes, fallo_antes = ahora, fallo
+        ahora = np.clip(ahora - paso, 0.2, 3.0)
+    return forma.a_pista(llano * ahora + posicion)

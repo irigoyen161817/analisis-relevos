@@ -28,25 +28,47 @@ class Escena:
     ruta: Path
     forma: FormaPista
     camaras: list[Camara]
-    zonas: dict[int, tuple[float, float]]
-    """Inicio y fin de la zona de cada calle, en u."""
+    zonas: dict[int, tuple[float, float, float]]
+    """Inicio, línea central y fin de la zona de cada calle, en u."""
     calle: int
     """Calle por la que corren los atletas."""
 
 
+def mixta(distancia, curvatura, transicion=None, recta_despues=True) -> FormaPista:
+    """Pista de una sola curvatura, o curva y recta que se juntan en `transicion`."""
+    if transicion is None:
+        return FormaPista(distancia, (curvatura,))
+    orden = (curvatura, 0.0) if recta_despues else (0.0, curvatura)
+    return FormaPista(distancia, orden, (transicion,))
+
+
 def separacion_de_medida(forma: FormaPista, calle: int) -> float:
     """v a la que se mide la longitud de una calle: a 20 cm de su línea interior."""
-    if forma.curvatura > 0:
+    if forma.lado_interior() > 0:
         return (calle + 1) * ANCHO_CALLE - 0.20
     return calle * ANCHO_CALLE + 0.20
 
 
-def zonas_de(forma: FormaPista, inicio: float = -15.0) -> dict[int, tuple[float, float]]:
+def avanzar(forma: FormaPista, u: float, metros: float, v: float) -> float:
+    """u al que se llega recorriendo `metros` por la pista a una separación v."""
+    lado = 2 * abs(metros) + 1
+    return brentq(lambda w: forma.longitud(u, w, v) - metros, u - lado, u + lado)
+
+
+def zonas_de(forma: FormaPista, centro=5.0, escalon=0.0, sentido=1, largos=(20.0, 10.0)):
+    """Inicio, línea central y fin de la zona de cada calle, en u.
+
+    `centro` es el de la calle 2 y `escalon`, lo que se adelanta cada calle.
+    """
     zonas = {}
     for calle in range(CALLES):
         v = separacion_de_medida(forma, calle)
-        fin = brentq(lambda u, v=v: forma.longitud(inicio, u, v) - ZONA, inicio, inicio + 60)
-        zonas[calle] = (inicio, fin)
+        medio = centro + escalon * (calle - 2)
+        zonas[calle] = (
+            avanzar(forma, medio, -largos[0] * sentido, v),
+            medio,
+            avanzar(forma, medio, largos[1] * sentido, v),
+        )
     return zonas
 
 
@@ -65,10 +87,16 @@ def _muestrear(textura, x, y, escala) -> np.ndarray:
 
 
 class _Mundo:
-    def __init__(self, forma, zonas, color_pista, lineas, semilla=0):
+    def __init__(self, forma, zonas, color_pista, lineas, color_zona, ajenas, semilla=0):
         rng = np.random.default_rng(semilla)
         self.forma, self.zonas = forma, zonas
         self.color_pista, self.lineas = color_pista, lineas
+        self.marcas = [
+            (calle, u, BLANCO if i == 1 else color_zona)
+            for calle, limites in zonas.items()
+            for i, u in enumerate(limites)
+        ]
+        self.marcas += [(calle, u, BLANCO) for calle, u in ajenas]
         self.ruido = _ruido(rng, 1024)
         self.fondo = np.repeat(rng.integers(40, 220, (64, 512, 3)), 1, axis=0).astype(np.float32)
 
@@ -117,10 +145,9 @@ class _Mundo:
             parte = np.clip(solape / huella, 0, 1)[donde, None]
             color[donde] = color[donde] * (1 - parte) + np.array(tinta) * parte
 
-        for calle, limites in self.zonas.items():
-            en_calle = abs(v - (calle + 0.5) * ANCHO_CALLE) < 0.4
-            for limite in limites:
-                pintar(u - limite, 0.08, huella_u, AMARILLO, en_calle & (abs(u - limite) < 1))
+        for calle, marca, tinta in self.marcas:
+            en_calle = abs(v - (calle + 0.5) * ANCHO_CALLE) < 0.55
+            pintar(u - marca, 0.06, huella_u, tinta, en_calle & (abs(u - marca) < 1))
         for k in range(CALLES + 1):
             cerca = abs(v - k * ANCHO_CALLE) < 0.6
             pintar(v - k * ANCHO_CALLE, 0.05, huella_v, BLANCO, cerca)
@@ -177,16 +204,27 @@ def crear_escena(
     camina_desde=0.0,
     lineas=True,
     zonas=True,
+    escalon=0.0,
+    centro=5.0,
+    sentido=1,
+    color_zona=AMARILLO,
+    ajenas=(),
+    recta_despues=True,
+    largos=(20.0, 10.0),
+    pintadas=None,
 ) -> Escena:
+    """`pintadas` son las marcas que se dibujan en cada calle, si no son las de la zona real."""
     ruta = Path(ruta)
     rng = np.random.default_rng(1)
-    forma = FormaPista(distancia, curvatura, transicion)
-    limites = zonas_de(forma)
-    mundo = _Mundo(forma, limites if zonas else {}, color_pista, lineas)
+    forma = mixta(distancia, curvatura, transicion, recta_despues)
+    limites = zonas_de(forma, centro, escalon, sentido, largos)
+    dibujadas = (pintadas or limites) if zonas else {}
+    mundo = _Mundo(forma, dibujadas, color_pista, lineas, color_zona, ajenas)
     n = round(fps * segundos)
     t = np.linspace(0, 1, n)
     suave = t * t * (3 - 2 * t)
-    rumbos = np.radians(giro_grados) * (suave - 0.5)
+    # Quien graba sigue a los atletas.
+    rumbos = np.radians(giro_grados) * (suave - 0.5) * sentido
     inclinaciones = np.radians(-4 + 0.4 * np.sin(9 * t))
     alabeos = np.radians(0.5 + 0.4 * np.sin(7 * t + 1))
     centro = (tamano[0] / 2, tamano[1] / 2)
@@ -219,8 +257,8 @@ def crear_escena(
             imagen = cv2.remap(foto, mapa, None, cv2.INTER_LINEAR)
         if atletas:
             v = (calle + 0.5) * ANCHO_CALLE
-            _dibujar_atleta(imagen, camara, forma, -18 + 34 * t[i], v, (60, 60, 220))
-            _dibujar_atleta(imagen, camara, forma, -13 + 31 * t[i], v, (200, 80, 30))
+            _dibujar_atleta(imagen, camara, forma, (-18 + 34 * t[i]) * sentido, v, (60, 60, 220))
+            _dibujar_atleta(imagen, camara, forma, (-13 + 31 * t[i]) * sentido, v, (200, 80, 30))
         escritor.write(np.clip(imagen + ruidos[i % 4], 0, 255).astype(np.uint8))
     escritor.release()
     return Escena(ruta, forma, camaras, limites if zonas else {}, calle)

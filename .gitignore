@@ -18,6 +18,9 @@ data/
 *.MOV
 *.avi
 
+# Lo que guarda `relevos pista` junto al vídeo
+*.pista.png
+
 # Modelos descargados
 *.pt
 

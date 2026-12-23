@@ -33,7 +33,8 @@ cuando se supere el control de la Tarea 7, porque dependen de la precisión que 
 
 - Ancho de calle 1,22 m. Longitud de la zona 30 m. `s = 0` en el inicio de la zona, creciente en el
   sentido de carrera.
-- La distancia de 30 m comprueba la escala; nunca se usa para fijarla.
+- La línea central está a 20 m del inicio de la zona y a 10 m del final. Se ajusta con unas calles y se
+  comprueba con otras. No suponer posta, forma de la pista ni color de las marcas.
 - El producto no pide clics ni datos. Las anotaciones a mano son solo para desarrollo.
 
 ## Foco de revisión
@@ -345,6 +346,20 @@ def test_todo_el_recorrido_desde_un_video(tmp_path): ...  # escena completa: sep
 - [ ] **Paso 3:** implementar.
 - [ ] **Paso 4:** repetir el comando: todo en verde.
 - [ ] **Paso 5:** commit `[#<n>] Ajustar la pista a las líneas de calle`.
+
+### Tarea 5b: Ajuste con las marcas de la zona (añadida el 2026-12-23)
+
+Sustituye a `buscar_zonas` de la Tarea 6 y al umbral de 30 m de sus tests.
+
+- `zona.py`: `buscar_marcas(orto) -> list[Marca]`, con `Marca(calle, u)`, y
+  `reconocer_zonas(marcas, forma) -> list[Zona]`, con `Zona(calle, inicio, centro, fin)` y `None` en lo que no
+  se vea. Prueba escalas de 0,7 a 1,5 y los dos sentidos, y se queda con la hipótesis que cumplen más
+  calles. Hacen falta al menos 3 calles.
+- `pista.py`: `ajustar_con_zonas(...)` repite el ajuste con los 20 y 10 m como restricción. Alterna
+  vista cenital, marcas y ajuste hasta que las marcas no cambian.
+- `error_zona_m`: el mayor error al medir unas calles con el ajuste hecho con las otras.
+- Tests: curva a recta, recta a curva y zona entera en curva o en recta; con marcas de otros colores;
+  con marcas ajenas (vallas, otras pruebas); con solo dos calles visibles, `ErrorPista`.
 
 ### Tarea 6: Ortofoto y zona
 
