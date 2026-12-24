@@ -26,15 +26,15 @@ def test_pista_json(escena_corta, capsys):
     assert main(["pista", str(ruta), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     assert set(datos) == {
-        "forma", "altura_m", "residuo_m", "error_zona_m", "sentido", "fiable_pct", "zonas",
-        "medida_fiable",
-        "avisos",
+        "forma", "altura_m", "residuo_m", "sentido", "fiable_pct", "medida_fiable", "zonas",
+        "calles_descartadas", "avisos",
     }  # fmt: skip
-    assert datos["error_zona_m"] < 0.3
     assert datos["medida_fiable"] is True
+    assert datos["calles_descartadas"] == []
     assert set(datos["zonas"][0]) == {"calle", "inicio_u", "centro_u", "fin_u", "error_m"}
     for zona in datos["zonas"]:
-        reales = escena_corta.zonas[zona["calle"]]
+        reales = escena_corta.zonas[zona["calle"] - 1]
+        assert zona["error_m"] is None or zona["error_m"] < 0.3
         for limite, real in zip(("inicio_u", "centro_u", "fin_u"), reales, strict=True):
             assert zona[limite] is None or zona[limite] == pytest.approx(real, abs=0.15)
     assert not any("fiable" in aviso for aviso in datos["avisos"])
@@ -44,13 +44,14 @@ def test_pista_json(escena_corta, capsys):
 
 @pytest.fixture
 def video_medido(monkeypatch, tmp_path):
-    """Vídeo cuya medida ya se conoce, con el error que se le pida."""
+    """Vídeo cuya medida ya se conoce, con zona en las calles 2 a 4 y los errores que se pidan."""
 
-    def crear(error):
+    def crear(errores):
         ruta = tmp_path / "v.mp4"
         escena = crear_escena(ruta, fps=30, segundos=0.2, tamano=(320, 180))
         pista = PistaMedida(escena.forma, escena.camaras, np.ones(6, bool), 0.01, 6, np.zeros(0))
-        medida = Medida(pista, [Zona(1, -10.0, 10.0, 20.0)], 1, error, None, ["Un aviso"])
+        zonas = [Zona(k, -10.0, 10.0, 20.0) for k in (1, 2, 3)]
+        medida = Medida(pista, zonas, 1, errores, None, ["Un aviso"])
         monkeypatch.setattr(cli, "medir_video", lambda info: medida)
         monkeypatch.setattr(cli, "dibujar_ortofoto", lambda *_: None)
         monkeypatch.setattr(cli, "dibujar_video", lambda *_: None)
@@ -59,25 +60,38 @@ def video_medido(monkeypatch, tmp_path):
     return crear
 
 
-@pytest.mark.parametrize("error", [0.31, float("inf")])
-def test_si_la_medida_no_es_fiable_no_se_dan_los_limites(video_medido, capsys, error):
-    ruta = video_medido(error)
+@pytest.mark.parametrize("errores", [{1: 0.31, 2: 0.6}, {}])
+def test_si_no_cumple_ninguna_calle_no_se_dan_los_limites(video_medido, capsys, errores):
+    ruta = video_medido(errores)
     assert main(["pista", str(ruta), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     assert datos["medida_fiable"] is False
     assert datos["zonas"] == []
     assert any("no es fiable" in aviso for aviso in datos["avisos"])
     assert main(["pista", str(ruta)]) == 0
-    assert "se reconoce en" not in capsys.readouterr().out
+    assert "Zona:" not in capsys.readouterr().out
 
 
-def test_la_salida_dice_que_el_error_es_entre_calles(video_medido, capsys):
-    assert main(["pista", str(video_medido(0.05))]) == 0
-    assert "5 cm de diferencia máxima entre calles" in capsys.readouterr().out
+def test_una_calle_que_falla_no_descarta_a_las_demas(video_medido, capsys):
+    assert main(["pista", str(video_medido({1: 0.6, 2: 0.05})), "--json"]) == 0
+    datos = json.loads(capsys.readouterr().out)
+    assert datos["medida_fiable"] is True
+    assert [(z["calle"], z["error_m"]) for z in datos["zonas"]] == [(3, 0.05)]
+    assert datos["calles_descartadas"] == [
+        {"calle": 2, "error_m": 0.6},
+        {"calle": 4, "error_m": None},
+    ]
+
+
+def test_la_salida_da_el_error_de_cada_calle(video_medido, capsys):
+    assert main(["pista", str(video_medido({1: 0.6, 2: 0.05}))]) == 0
+    salida = capsys.readouterr().out
+    assert "calle 2, 60 cm (no vale); calle 3, 5 cm" in salida
+    assert "Zona:         fiable en la calle 3\n" in salida
 
 
 def test_si_no_se_puede_guardar_se_da_la_medida_igual(video_medido, monkeypatch, capsys):
-    ruta = video_medido(0.05)
+    ruta = video_medido({1: 0.05})
 
     def fallar(*_):
         raise OSError("disco lleno")
@@ -86,7 +100,7 @@ def test_si_no_se_puede_guardar_se_da_la_medida_igual(video_medido, monkeypatch,
     monkeypatch.setattr(cli, "dibujar_video", fallar)
     assert main(["pista", str(ruta), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
-    assert datos["error_zona_m"] == 0.05
+    assert datos["zonas"][0]["error_m"] == 0.05
     assert any("disco lleno" in a for a in datos["avisos"]) and "Un aviso" in datos["avisos"]
 
 

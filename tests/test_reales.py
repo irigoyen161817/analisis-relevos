@@ -1,7 +1,8 @@
 """Comprobaciones con vídeos reales y marcas anotadas a mano, que solo existen en local.
 
 Tardan varios minutos: se ejecutan con RELEVOS_REALES=1. Cada `data/referencias/*.json` lleva
-el nombre del vídeo, las marcas vistas en varios fotogramas y las distancias conocidas.
+el nombre del vídeo, la calle de los atletas (desde 1), las marcas vistas en varios fotogramas y
+las distancias conocidas.
 """
 
 import json
@@ -41,9 +42,10 @@ def medido(request):
     return referencia, medida, puntos
 
 
-def test_la_zona_cumple_el_control(medido):
-    _, medida, _ = medido
-    assert medida.error_zona_m <= ERROR_ADMISIBLE
+def test_la_calle_de_los_atletas_cumple_el_control(medido):
+    referencia, medida, _ = medido
+    print(medida.errores)
+    assert medida.errores[referencia["calle"] - 1] <= ERROR_ADMISIBLE
 
 
 def test_cada_marca_cae_en_el_mismo_sitio_desde_cualquier_fotograma(medido):

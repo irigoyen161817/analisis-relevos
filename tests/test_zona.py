@@ -8,6 +8,7 @@ from relevos.video import info_video
 from relevos.zona import (
     DETALLE,
     Marca,
+    Medida,
     Ortofoto,
     Zona,
     buscar_marcas,
@@ -155,6 +156,28 @@ def test_el_error_de_una_calle_es_lo_que_falla_su_peor_distancia(posta):
 
 def test_con_un_solo_limite_no_se_puede_comprobar_la_calle():
     assert error_de_zona(Zona(3, None, 1.0, None), POSTAS["recta"]) is None
+
+
+def medida_con(errores):
+    zonas = [Zona(k, -10.0, 10.0, 20.0) for k in (1, 2, 3)]
+    return Medida(None, zonas, 1, errores, None)
+
+
+def test_cada_calle_vale_segun_su_propio_error():
+    medida = medida_con({1: 0.31, 2: 0.3, 3: 0.05})
+    assert [z.calle for z in medida.zonas_fiables] == [2, 3]
+    assert medida.fiable
+
+
+def test_una_calle_sin_comprobar_solo_vale_si_cumplen_todas():
+    assert [z.calle for z in medida_con({1: 0.1, 2: 0.2}).zonas_fiables] == [1, 2, 3]
+    assert [z.calle for z in medida_con({1: 0.1, 2: 0.6}).zonas_fiables] == [1]
+
+
+def test_sin_ninguna_calle_comprobada_no_hay_medida_fiable():
+    medida = medida_con({})
+    assert medida.zonas_fiables == []
+    assert not medida.fiable
 
 
 def test_no_confunde_las_marcas_ajenas():
@@ -318,7 +341,8 @@ def test_mide_la_zona_desde_el_video(tmp_path):
     )  # fmt: skip
     medida = medir_video(info_video(escena.ruta))
     assert medida.sentido == -1
-    assert medida.error_zona_m < 0.3
+    assert len(medida.errores) >= 3
+    assert max(medida.errores.values()) < 0.3
     assert len(medida.zonas) >= 4
     comprobar(medida.zonas, escena.zonas, minimo=9, margen=0.15)
 
@@ -346,7 +370,7 @@ def test_no_se_da_la_zona_de_una_calle_mal_pintada(tmp_path):
     )  # fmt: skip
     medida = medir_video(info_video(escena.ruta))
     assert 1 not in {z.calle for z in medida.zonas}
-    assert any("calle 1" in aviso for aviso in medida.avisos)
+    assert any("calle 2" in aviso for aviso in medida.avisos)
     comprobar(medida.zonas, escena.zonas, minimo=8, margen=0.15)
 
 
