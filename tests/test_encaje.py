@@ -6,7 +6,15 @@ import pytest
 from sintetico_plano import FOCAL, toma_plano
 
 from relevos.conocidas import PistaConocida
-from relevos.encaje import Encaje, ajustar, emparejar, encajar, reunir
+from relevos.encaje import (
+    Encaje,
+    ajustar,
+    cuentas_posibles,
+    emparejar,
+    encajar,
+    lineas_vistas,
+    reunir,
+)
 from relevos.geometria import ANCHO_CALLE
 from relevos.lineas import PuntosLinea
 from relevos.zona import Fotos
@@ -151,3 +159,17 @@ def test_sin_puntos_no_hay_encaje():
     vacio = PuntosLinea(np.zeros((0, 2)), np.zeros((0, 2)))
     puntos = dict.fromkeys(toma.puntos, vacio)
     assert encajar(PLANO, toma.giro, puntos, toma.parejas, toma.tamano) == []
+
+
+@pytest.mark.lento
+def test_las_lineas_vistas_siguen_la_cuenta_del_encaje():
+    toma = toma_plano(PLANO, 100.0, -5.0)
+    encaje = ajustar_desde_cerca(toma, 100.0, -5.0)
+    datos = reunir(toma.giro, toma.puntos, toma.parejas, toma.tamano, encaje.rotaciones)
+    desde, hasta = lineas_vistas(encaje, datos)
+    assert desde == 0 and 6 <= hasta <= 8
+    corrido = replace(encaje, v=encaje.v - 2 * ANCHO_CALLE)
+    assert lineas_vistas(corrido, datos) == (-2, hasta - 2)
+    assert cuentas_posibles(corrido, (-2, 6)) == [2]
+    assert cuentas_posibles(corrido, (-2, 5)) == [2, 3]
+    assert cuentas_posibles(corrido, (-4, 8)) == []
