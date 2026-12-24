@@ -47,10 +47,10 @@ directo y página web o aplicación móvil.
 - **Cambio de enfoque** (#52): análisis automático sin platillos. Diseño en la
   [spec](superpowers/specs/2026-12-23-analisis-automatico-design.md).
 - **F3 Cámara y pista** (#53, #54): `relevos pista` mide la pista y localiza la zona sin ayuda. Cumple
-  el control de precisión en los dos vídeos reales: al medir calles que no se usan en el ajuste, el
-  peor fallo es de 0,16 m (vídeo 1) y 0,27 m (vídeo 2, en la calle más alejada). Marcas anotadas a
+  el control de precisión en los dos primeros vídeos: al medir calles que no se usan en el ajuste, el
+  peor fallo es de 0,17 m (vídeo 1) y 0,27 m (vídeo 2, en la calle más alejada). Marcas anotadas a
   mano lo confirman. Tarda de 2 a 4 minutos por vídeo.
-- **En curso** (#61): tres vídeos nuevos no cumplen el control. El 3 falla 0,67 m, el 4 falla 0,33 m
+- **En curso** (#61): tres vídeos nuevos no cumplen el control. El 3 falla 0,67 m, el 4 falla 0,31 m
   y en el 5 no se llegan a ajustar las líneas. Ya no se toman por marcas de zona las rayas del seto.
 - **Siguiente**: F4 Atletas (#22), que necesita su plan.
 - **Vídeos**: hay cinco en `data/`, grabados con el móvil en mano (cuatro a 720p y 60 fps, y uno a 4K y
@@ -107,7 +107,7 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 - **Motivo**: en curva la longitud depende de la calle, así que se mide sobre la calle de los atletas.
 
 ### D-04 · Metros a partir de las líneas de la pista
-#54
+#54, #61
 
 - **Decisión**: un solo ajuste con las líneas de todo el vídeo da la posición de la cámara y la forma
   de la pista (tramos rectos y curvos). La escala sale del ancho de calle, 1,22 m, y de las marcas de
@@ -119,13 +119,14 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   a las marcas: en una pista con las marcas anteriores a 2018 y la línea central borrada, los 20 y 10 m
   también salen, pero al revés. Si el móvil apenas gira, el sentido sale solo de las marcas y se avisa.
   Las marcas se buscan también en dos calles más de las que se distinguen, por si las líneas lejanas no
-  se ven. En esas dos solo valen si el suelo tiene el color de alguna de las otras: si no, es césped,
-  un seto o el borde de la pista.
+  se ven. En esas dos solo valen si el suelo tiene el color de alguna de las otras, aunque esté más
+  apagado por la sombra o la bruma: si no, es césped, un seto o la acera. Un suelo de fuera con el mismo
+  color que la pista no se distingue, y sus rayas siguen contando.
   La zona de una calle que se aparta más de 0,3 m de esas distancias no se da. Si la medida no es
   fiable, no se da ninguna: quedan el error, los datos de la pista y los dibujos, para ver qué ha fallado.
 - **Qué comprueba el error**: que las calles coincidan entre sí. No detecta un fallo común a todas, como
   unas marcas a otra distancia. En escenas sintéticas, unas marcas a 18 y 9 m vistas desde 12 m pasan
-  por buenas. Solo lo detectan las distancias anotadas a mano, que hay en uno de los dos vídeos.
+  por buenas. Solo lo detectan las distancias anotadas a mano, que solo hay en los vídeos 2 y 3.
 - **Motivo**: con solo el ancho de calle, un vídeo grabado a 15 m daba distancias un 20-40 % largas.
 - **Descartado**: homografía por tramos con platillos; usar la altura de los atletas como escala, que
   queda solo para decir «acercar» o «alejar» cuando no se vean las líneas.
@@ -214,7 +215,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Longitud de la zona | 30 m, con la línea central a 20 m del inicio | D-04 |
 | Desajuste admisible de las líneas con las marcas | 0,06 m o 1,8 veces el inicial, y nunca más de 0,15 m | D-04, `zona.py` |
 | Error admisible al medir la zona | 0,3 m, en el conjunto y en cada calle | Control de precisión de F3 |
-| Cambio de color admisible del suelo en las calles que no se distinguen | 8 (a y b de Lab), a 1,5 m a cada lado de la marca | D-04, `zona.py` |
+| Cambio de color admisible del suelo en las calles que no se distinguen | 3 (a y b de Lab), a 1,5 m a cada lado de la marca | D-04, `zona.py` |
+| Color que puede perder el suelo por la sombra o la bruma | Hasta quedar en 0,6 veces el de otra calle | D-04, `zona.py` |
 | Giro mínimo del móvil para saber el sentido | 20° | D-04, `zona.py` |
 | Punto del pase objetivo (`L`) | 20 m | D-08 |
 | Zona objetivo del pase | 15-20 m | D-09 |
@@ -228,7 +230,7 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - ¿Se mantiene la precisión en otras pistas y postas? Los pesos del ajuste se eligieron con solo dos
   vídeos, de la misma pista. (#7)
 - ¿Hay un sesgo común a todas las calles? En el vídeo a 4K, los tres tramos de 10 m anotados a mano salen
-  entre 0,07 y 0,13 m cortos. En el otro no hay distancias anotadas. (#7)
+  entre 0,07 y 0,13 m cortos. En el vídeo 1 no hay distancias anotadas. (#7)
 - ¿Por qué fallan las distancias en los vídeos 3 y 4? Los tramos de 20 m salen largos y los de 10 m,
   cortos. No lo arregla ninguno de estos cambios, probados por separado o combinados: partir de una sola
   curva, corregir el giro exagerado por el brazo, añadir el desplazamiento de quien graba y dar menos
@@ -271,3 +273,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-24** — Tres vídeos nuevos (#61). Las rayas del seto dejan de contar como marcas de zona
   (D-04). El error de los vídeos 3 y 4 no baja con eso y la causa sigue abierta. En el 5, lo más
   probable es que la pista quede demasiado lejos para medir con las líneas, pero falta confirmarlo.
+- **2026-12-24** — La revisión de #61 encuentra que una sombra o algo de bruma en las calles lejanas
+  podía borrar marcas reales, sobre todo en una pista roja. Ahora se admite el mismo color más apagado,
+  y el límite baja de 8 a 3 porque con 8 pasaban rayas de la acera (D-04).

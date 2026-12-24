@@ -236,6 +236,15 @@ def vista(request, tmp_path_factory):
 
 
 AZUL, AZUL_OSCURO, SETO = (150, 110, 70), (125, 90, 55), (50, 120, 70)
+ROJO, CESPED, CEMENTO = (70, 80, 170), (60, 130, 95), (150, 155, 160)
+
+
+def a_la_sombra(color, luz):
+    return tuple(luz * c for c in color)
+
+
+def con_bruma(color, parte):
+    return tuple((1 - parte) * c + parte * 200 for c in color)
 
 
 def vista_pintada(suelos, distinguidas):
@@ -261,6 +270,39 @@ def test_una_raya_en_el_seto_no_es_una_marca():
 def test_las_calles_lejanas_que_no_se_distinguen_conservan_sus_marcas():
     orto = vista_pintada([AZUL, AZUL_OSCURO, AZUL, AZUL_OSCURO, SETO], distinguidas=3)
     assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2, 3}
+
+
+@pytest.mark.parametrize(
+    "cerca, lejos",
+    [
+        (AZUL, a_la_sombra(AZUL, 0.6)),
+        (ROJO, a_la_sombra(ROJO, 0.6)),
+        (a_la_sombra(ROJO, 0.6), ROJO),
+        (AZUL, con_bruma(AZUL, 0.2)),
+        (ROJO, con_bruma(ROJO, 0.2)),
+    ],
+    ids=["sombra-azul", "sombra-rojo", "sombra-cerca", "bruma-azul", "bruma-rojo"],
+)
+def test_la_sombra_y_la_bruma_no_quitan_marcas_lejanas(cerca, lejos):
+    orto = vista_pintada([cerca, cerca, cerca, lejos, lejos], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2, 3, 4}
+
+
+@pytest.mark.parametrize("pista", [AZUL, ROJO], ids=["azul", "rojo"])
+@pytest.mark.parametrize(
+    "fuera",
+    [SETO, a_la_sombra(SETO, 0.6), CESPED, CEMENTO],
+    ids=["seto", "seto-a-la-sombra", "cesped", "cemento"],
+)
+def test_una_raya_fuera_de_la_pista_no_es_una_marca(pista, fuera):
+    orto = vista_pintada([pista, pista, pista, fuera, fuera], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2}
+
+
+def test_la_acera_no_pasa_por_una_pista_gris_azulada():
+    pista, acera = (135, 124, 112), (140, 143, 150)
+    orto = vista_pintada([pista, pista, pista, acera, acera], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2}
 
 
 def marcas_visibles(escena, orto):
