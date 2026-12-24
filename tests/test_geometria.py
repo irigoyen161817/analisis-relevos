@@ -132,3 +132,13 @@ def test_lo_que_cae_muy_fuera_de_la_imagen_no_se_proyecta():
 def test_sin_distorsion_se_proyecta_por_lejos_que_caiga():
     camara = Camara(1.6, rotacion_mirando(0.0, 0.0, 0.0), 1100.0, (640.0, 360.0))
     assert camara.proyectar(np.array([[30.0, 1.0, 0.0]]))[0] == pytest.approx([33640.0, 2120.0])
+
+
+@pytest.mark.parametrize("k", [-0.2, -0.1, -0.04])
+def test_lo_que_se_proyecta_con_mucha_distorsion_vuelve_a_su_sitio(k):
+    camara = Camara(1.6, rotacion_mirando(0, 0, 0), 1100.0, (640.0, 360.0), distorsion=k)
+    suelo = np.column_stack([np.linspace(0, 15, 151), np.full(151, 10.0)])
+    px = camara.proyectar(np.column_stack([suelo, np.zeros(151)]))
+    visto = np.isfinite(px).all(axis=1)
+    assert visto[:70].all()
+    assert camara.al_suelo(px[visto]) == pytest.approx(suelo[visto], abs=0.05)

@@ -21,6 +21,7 @@ VUELTA_OFICIAL, RELEVO = 400.0, 100.0
 # Inicio y fin de la zona respecto a la línea central.
 LIMITES = (-20.0, 0.0, 10.0)
 ALCANCE_FORMA = 100.0
+NUMERO_MAXIMO = 1e6
 
 
 class ErrorPlano(Exception):
@@ -48,6 +49,13 @@ class PistaConocida:
         """Dónde empieza cada tramo (curva, recta, curva, recta) al correr a ese radio."""
         curva = math.pi * radio
         return np.array([0.0, curva, curva + self.recta, 2 * curva + self.recta])
+
+    def _cambiar_radio(self, metros: float, de: float, a: float) -> float:
+        """Metros desde la primera curva hasta el mismo sitio, corriendo a otro radio."""
+        inicio = self._cortes(de)
+        tramo = int(np.searchsorted(inicio, metros, side="right")) - 1
+        escala = a / de if tramo % 2 == 0 else 1.0
+        return float(self._cortes(a)[tramo] + (metros - inicio[tramo]) * escala)
 
     def a_calles(self, xy) -> tuple[np.ndarray, np.ndarray]:
         """(s, v) de cada punto. El origen es el centro de la pista."""
@@ -89,11 +97,9 @@ class PistaConocida:
         vuelta = 2 * (math.pi * radio + self.recta)
         # La línea central queda a 300, 200 o 100 m de la meta, medidos por la propia calle.
         a_la_meta = VUELTA_OFICIAL - RELEVO * posta
-        metros = (self.meta + vuelta - a_la_meta + LIMITES[limite]) % vuelta
-        inicio = self._cortes(radio)
-        tramo = int(np.searchsorted(inicio, metros, side="right")) - 1
-        escala = self.radio / radio if tramo % 2 == 0 else 1.0
-        return float(self._cortes(self.radio)[tramo] + (metros - inicio[tramo]) * escala)
+        meta = self._cambiar_radio(self.meta % self.vuelta, self.radio, radio)
+        metros = (meta + vuelta - a_la_meta + LIMITES[limite]) % vuelta
+        return self._cambiar_radio(metros, radio, self.radio)
 
     def forma_desde(self, s: float, lado: int, distancia: float = 5.0) -> FormaPista:
         """La pista vista por una cámara situada en `s`, a `distancia` del borde más cercano.
@@ -130,8 +136,9 @@ def _numero(datos: dict, clave: str, defecto: float | None = None, positivo: boo
     valor = datos.get(clave, defecto)
     if valor is None:
         raise ValueError(f"falta «{clave}»")
-    if isinstance(valor, bool) or not isinstance(valor, int | float) or not math.isfinite(valor):
-        raise ValueError(f"«{clave}» tiene que ser un número")
+    es_numero = isinstance(valor, int | float) and not isinstance(valor, bool)
+    if not es_numero or not abs(valor) < NUMERO_MAXIMO:
+        raise ValueError(f"«{clave}» tiene que ser un número razonable")
     if positivo and valor <= 0:
         raise ValueError(f"«{clave}» tiene que ser mayor que 0")
     return valor
@@ -175,7 +182,11 @@ def leer_plano(ruta: Path) -> PistaConocida:
         ) from error
     except UnicodeDecodeError as error:
         raise ErrorPlano(f"No se puede usar el plano {ruta.name}: no está en UTF-8.") from error
-    except (OSError, ValueError) as error:
+    except RecursionError as error:
+        raise ErrorPlano(f"No se puede usar el plano {ruta.name}: JSON mal escrito.") from error
+    except OSError as error:
+        raise ErrorPlano(f"No se puede usar el plano {ruta.name}: no se puede abrir.") from error
+    except ValueError as error:
         raise ErrorPlano(f"No se puede usar el plano {ruta.name}: {error}.") from error
 
 

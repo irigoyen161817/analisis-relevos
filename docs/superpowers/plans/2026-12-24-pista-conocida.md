@@ -146,7 +146,8 @@ def test_la_forma_es_la_del_plano_vista_desde_la_camara(s, lado):
 
 - [x] **Paso 2:** `pytest tests/test_conocidas.py -q`. Falla: no existe `relevos.conocidas`.
 - [x] **Paso 3: implementar.** La calle 1 se mide a 30 cm del borde y las demás a 20 cm de su línea interior.
-  Posición por la calle: `meta + vuelta_de_la_calle - (400 - 100 * posta) + (-20, 0, 10)[limite]`. En curva,
+  Posición por la calle: `meta + vuelta_de_la_calle - (400 - 100 * posta) + (-20, 0, 10)[limite]`, con `meta` pasada antes a metros de
+  esa calle. En curva,
   esos metros pasan a `s` multiplicando por `radio / radio_de_la_calle`; en recta, tal cual. `v` es la distancia
   al segmento que une los centros de las curvas menos el radio.
 - [x] **Paso 4:** el mismo `pytest`, en verde, y `ruff check .`.
@@ -186,8 +187,8 @@ def test_lo_que_cae_muy_fuera_de_la_imagen_no_se_proyecta():
 ```
 
 - [x] **Paso 2:** `pytest tests/test_geometria.py -q`. Falla: `Camara` no admite el sexto argumento.
-- [x] **Paso 3: implementar.** `proyectar` invierte la fórmula con ocho vueltas de punto fijo y da NaN si el rayo
-  pasa de 1,5 focales del centro **solo cuando hay distorsión**; con 0, el resultado es idéntico al actual.
+- [x] **Paso 3: implementar.** `proyectar` invierte la fórmula con ocho vueltas de Newton y da NaN si el rayo
+  pasa de 1,5 focales del centro, o de donde la fórmula deja de tener inversa, **solo cuando hay distorsión**; con 0, el resultado es idéntico al actual.
 - [x] **Paso 4:** `pytest -n 4 -m "not lento"`, todo en verde.
 - [x] **Paso 5: commit** `[#67] Admitir la distorsión de la lente en la cámara`.
 

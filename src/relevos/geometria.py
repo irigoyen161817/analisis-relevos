@@ -174,11 +174,16 @@ class Camara:
 
     def _distorsionar(self, plano: np.ndarray) -> np.ndarray:
         apertura = np.linalg.norm(plano, axis=-1, keepdims=True)
-        plano = np.where(apertura <= APERTURA_MAXIMA, plano, np.nan)
-        visto = plano
+        maxima = APERTURA_MAXIMA
+        if self.distorsion < 0:
+            # Más allá, r * (1 + distorsion * r²) deja de crecer y no tiene inversa.
+            maxima = min(maxima, 2 / 3 / np.sqrt(-3 * self.distorsion))
+        apertura = np.where(apertura < maxima, apertura, np.nan)
+        r = apertura
         for _ in range(8):
-            visto = plano / (1 + self.distorsion * np.sum(visto**2, axis=-1, keepdims=True))
-        return visto
+            fallo = r * (1 + self.distorsion * r**2) - apertura
+            r = r - fallo / (1 + 3 * self.distorsion * r**2)
+        return plano / (1 + self.distorsion * r**2)
 
     def al_suelo(self, px: np.ndarray) -> np.ndarray:
         """Punto del suelo que se ve en cada píxel; NaN en el horizonte y por encima."""

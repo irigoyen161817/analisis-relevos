@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -9,13 +10,13 @@ from relevos.geometria import ANCHO_CALLE
 PLANO = PistaConocida("PRUEBA", 36.5, 84.39)
 JSON = {
     "alias": "PISTA1",
-    "radio": 36.1,
-    "recta": 85.5,
+    "radio": 35.0,
+    "recta": 90.0,
     "calles": 8,
     "ancho_calle": 1.22,
     "meta": 0.0,
     "colores": {"inicio": "amarillo", "centro": "blanco", "fin": "amarillo"},
-    "origen": "ortofoto",
+    "origen": "inventado",
 }
 
 
@@ -48,6 +49,23 @@ def al_plano(local, s, lado, plano, distancia):
 )
 def test_cada_marca_esta_donde_dice_el_reglamento(calle, posta, esperado):
     assert [PLANO.marca(calle, posta, n) for n in range(3)] == pytest.approx(esperado, abs=0.002)
+
+
+@pytest.mark.parametrize("calle", [1, 4, 8])
+def test_la_meta_cruza_todas_las_calles_en_el_mismo_sitio(calle):
+    inicio = PLANO.marca(calle, 1, 0)
+    # Meta en la curva: por fuera se corren más metros, pero el ángulo es el mismo.
+    assert replace(PLANO, meta=3.0).marca(calle, 1, 0) - inicio == pytest.approx(3.0)
+    # Meta en la recta: los mismos 2 m en todas las calles, que en la curva son menos ángulo.
+    radio = 36.5 + (0.30 if calle == 1 else (calle - 1) * ANCHO_CALLE + 0.20)
+    atras = inicio - replace(PLANO, meta=-2.0).marca(calle, 1, 0)
+    assert atras == pytest.approx(2.0 * 36.5 / radio)
+
+
+def test_la_meta_se_puede_contar_hacia_delante_o_hacia_atras():
+    antes, despues = replace(PLANO, meta=-2.0), replace(PLANO, meta=PLANO.vuelta - 2.0)
+    for calle in range(1, 9):
+        assert despues.marca(calle, 2, 1) == pytest.approx(antes.marca(calle, 2, 1))
 
 
 def test_ida_y_vuelta_entre_mundo_y_calles():
@@ -89,12 +107,12 @@ def test_la_forma_avanza_hacia_donde_dice_el_lado(lado):
 def test_lee_un_plano(tmp_path):
     plano = leer_plano(guardar(tmp_path / "Pista de atletismo ñandú"))
     colores = ("amarillo", "blanco", "amarillo")
-    assert plano == PistaConocida("PISTA1", 36.1, 85.5, 8, 1.22, 0.0, colores)
+    assert plano == PistaConocida("PISTA1", 35.0, 90.0, 8, 1.22, 0.0, colores)
 
 
 def test_solo_hacen_falta_el_alias_el_radio_y_la_recta(tmp_path):
     ruta = guardar(tmp_path, calles=None, ancho_calle=None, meta=None, colores=None)
-    assert leer_plano(ruta) == PistaConocida("PISTA1", 36.1, 85.5)
+    assert leer_plano(ruta) == PistaConocida("PISTA1", 35.0, 90.0)
 
 
 def test_lee_un_plano_guardado_con_el_bloc_de_notas(tmp_path):
@@ -108,7 +126,7 @@ def test_lee_un_plano_guardado_con_el_bloc_de_notas(tmp_path):
     [
         {"radio": None},
         {"alias": None},
-        {"radio": -36.1},
+        {"radio": -35.0},
         {"radio": "36,1"},
         {"recta": float("nan")},
         {"calles": 0},
@@ -116,6 +134,7 @@ def test_lee_un_plano_guardado_con_el_bloc_de_notas(tmp_path):
         {"calles": True},
         {"ancho_calle": 0},
         {"meta": "salida"},
+        {"radio": 10**400},
         {"colores": ["amarillo", "blanco", "amarillo"]},
         {"colores": {"inicio": "amarillo"}},
     ],
@@ -125,7 +144,11 @@ def test_un_plano_con_datos_malos_dice_en_que_archivo(tmp_path, cambios):
         leer_plano(guardar(tmp_path, "mala.json", **cambios))
 
 
-@pytest.mark.parametrize("contenido", [b"{roto", b"[1, 2]", b"\xff\xfe\x00"])
+@pytest.mark.parametrize(
+    "contenido",
+    [b"{roto", b"[1, 2]", b"\xff\xfe\x00", b"[" * 100_000],
+    ids=["roto", "lista", "sin_utf8", "anidado"],
+)
 def test_un_plano_mal_escrito_se_avisa_y_no_impide_leer_los_demas(tmp_path, contenido):
     guardar(tmp_path / "pistas", "buena.json")
     (tmp_path / "pistas" / "mala.json").write_bytes(contenido)
