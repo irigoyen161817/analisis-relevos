@@ -50,10 +50,9 @@ directo y página web o aplicación móvil.
   el control de precisión en los dos vídeos reales: al medir calles que no se usan en el ajuste, el
   peor fallo es de 0,16 m (vídeo 1) y 0,27 m (vídeo 2, en la calle más alejada). Marcas anotadas a
   mano lo confirman. Tarda de 2 a 4 minutos por vídeo.
-- **Control por calle** (#63): en la calle de los atletas, el error es de 0,07 m en el vídeo 1, 0,16 m
-  en el 2 y 0,04 m en el 3.
-- **En curso** (#61): el vídeo 4 falla 0,33 m en la calle de los atletas y en el 5 no se llegan a ajustar
-  las líneas. Ya no se toman por marcas de zona las rayas del seto.
+- **Control por calle** (#63) y **cámara corregida** (#61): los vídeos 1 a 4 cumplen el control en la calle
+  de los atletas. El error es de 0,13 m en el 1, 0,08 m en el 2, 0,19 m en el 3 y 0,19 m en el 4.
+- **En curso** (#61): en el vídeo 5 no se llegan a ajustar las líneas.
 - **Siguiente**: F4 Atletas (#22), que necesita su plan.
 - **Vídeos**: hay cinco en `data/`, grabados con el móvil en mano (cuatro a 720p y 60 fps, y uno a 4K y
   30 fps).
@@ -98,6 +97,10 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   frecuencia variable.
 - **También se corrige** el arco que describe el móvil al girar el cuerpo (unos 0,4 m): sin eso, la
   curva y las distancias salen falseadas.
+- **Cámara torcida** (#61): el giro calculado con el fondo se desvía cerca de 1° a lo largo del vídeo,
+  y quien graba puede desplazarse varios decímetros. Al ajustar con las marcas se añade una corrección
+  suave de giro y posición, con un nudo cada 12° girados. Va sujeta: con más libertad se adapta a las
+  marcas usadas y falla en las demás calles.
 - **Descartado**: trípode; comparar cada vídeo con un fotograma de referencia.
 
 ### D-03 · Coordenadas de pista
@@ -216,6 +219,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Fotogramas con los que se calcula el giro | Uno cada 1/15 s, emparejado con el 1.º, 2.º y 5.º siguientes | D-02, `camara.py` |
 | Parejas de puntos mínimas entre dos fotogramas | 80 | D-02, `camara.py` |
 | Error máximo del giro para ser fiable | 2 px, con la imagen a 1280 px de ancho | D-02, `camara.py` |
+| Nudos de la corrección de la cámara | Uno cada 12° girados | D-02, `pista.py` |
+| Peso de la corrección de la cámara | 0,13 respecto a las líneas; por nudo, dudas de 1,5° y 0,3 m | D-02, `pista.py` |
 | Parte mínima del vídeo con giro fiable | La mitad | D-02, `camara.py` |
 | Ancho de calle | 1,22 m | D-04 |
 | Longitud de la zona | 30 m, con la línea central a 20 m del inicio | D-04 |
@@ -236,14 +241,14 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   vídeos, de la misma pista. (#7)
 - ¿Hay un sesgo común a todas las calles? En el vídeo a 4K, los tres tramos de 10 m anotados a mano salen
   entre 0,07 y 0,13 m cortos. En el otro no hay distancias anotadas. (#7)
-- ¿Por qué fallan las distancias en los vídeos 3 y 4? Los tramos de 20 m salen largos y los de 10 m,
-  cortos. No lo arregla ninguno de estos cambios, probados por separado o combinados: partir de una sola
+- ¿Generaliza la corrección de la cámara? Su peso se ha elegido con los mismos cuatro vídeos, y empeora
+  algo los que ya iban bien: 0,07 m a 0,13 en el 1 y 0,04 a 0,19 en el 3. (#7, #61)
+- ¿Por qué falla aún la calle 3 del vídeo 3 (0,57 m)? Su inicio solo se localiza en un fotograma y de muy
+  lejos. No lo arregló ninguno de estos cambios, probados antes de corregir la cámara: partir de una sola
   curva, corregir el giro exagerado por el brazo, añadir el desplazamiento de quien graba y dar menos
   peso a las marcas lejanas. En esas marcas, un píxel vertical son de 9 a 15 cm de pista. (#61)
-  Lo que falla es la orientación de la cámara, que se tuerce cerca de 1° al girar: las verticales de los
-  edificios muestran lo mismo. Un prototipo que la corrige en cada fotograma, junto con la posición, baja
-  la calle 7 del vídeo 4 a 0,02 m y quita el tramo de curva cerrado, que no era real. Falta probarlo en
-  los demás vídeos y sin edificios a la vista.
+- ¿Es real el tramo de curva cerrado, de 23-25 m de radio, de los vídeos 3 y 4? Sigue saliendo con la
+  cámara corregida. Sin él, el error de las calles es parecido y las líneas encajan solo un poco peor. (#61)
 - ¿Se puede medir desde lejos y a ras de pista? En el vídeo 5 el bordillo está a unos 10 m. En una escena
   sintética así, con solo las líneas, 30 m salen entre 27 y 29; con el bordillo a 4 m, salen 30,0. (#61)
 - ¿Se puede bajar de 2-4 minutos por vídeo? Lo más lento es emparejar el fondo y repetir ajustes.
@@ -286,3 +291,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-24** — Cada calle se acepta o se rechaza por separado (#63), porque el vídeo 3 se descartaba
   por calles en las que no corre nadie (D-04). El usuario confirma la calle 5 en el vídeo 3 y la 7 en
   el 4. El error que queda viene de la orientación de la cámara (#61).
+- **2026-12-24** — El ajuste con marcas corrige la cámara de cada fotograma (#61, D-02), y el vídeo 4 pasa
+  de 0,33 a 0,19 m en su calle. Las verticales de los edificios confirmaron el fallo, pero no se usan: el
+  resultado es casi igual sin ellas y no siempre habrá edificios.

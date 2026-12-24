@@ -2,6 +2,7 @@ from functools import cache
 
 import numpy as np
 import pytest
+from scipy.spatial.transform import Rotation
 from sintetico import ALTURA, CALLES, mixta, separacion_de_medida, zonas_de
 
 from relevos.camara import GiroCamara, estimar_giro, fotogramas_clave, leer_fotogramas
@@ -19,13 +20,27 @@ from relevos.video import info_video
 TAMANO = (1280, 720)
 
 
-def toma_directa(forma, lineas=range(CALLES + 1), altura=ALTURA, giro=90, n=30, brazo=0.0):
-    """Giro real y puntos de línea proyectados, sin pasar por un vídeo."""
+def toma_directa(
+    forma,
+    lineas=range(CALLES + 1),
+    altura=ALTURA,
+    giro=90,
+    n=30,
+    brazo=0.0,
+    torcido=0.0,
+    camina=0.0,
+):
+    """Giro y puntos de línea proyectados, sin pasar por un vídeo.
+
+    `torcido` son los grados que se desvía el giro que se devuelve, con la forma medida en vídeos
+    reales, y `camina`, los metros que se desplaza quien graba.
+    """
     rng = np.random.default_rng(3)
     camaras, puntos = [], {}
     for i, rumbo in enumerate(np.radians(np.linspace(-giro / 2, giro / 2, n))):
         rotacion = rotacion_mirando(rumbo, np.radians(-5), np.radians(1))
-        posicion = (brazo * np.sin(rumbo), brazo * np.cos(rumbo))
+        avance = camina * (i / (n - 1) - 0.5)
+        posicion = (brazo * np.sin(rumbo) + avance, brazo * np.cos(rumbo) + avance)
         camara = Camara(altura, rotacion, 1000.0, (640.0, 360.0), posicion)
         camaras.append(camara)
         px, direccion = [], []
@@ -48,8 +63,12 @@ def toma_directa(forma, lineas=range(CALLES + 1), altura=ALTURA, giro=90, n=30, 
             np.concatenate([direccion, np.stack([np.cos(angulos), np.sin(angulos)], -1)]),
         )
     primera = camaras[0].rotacion
+    rotaciones = np.array([c.rotacion @ primera.T for c in camaras])
+    t = np.linspace(0, 1, n)
+    inclinacion, alabeo = 0.5 * np.sin(np.pi * t) + 0.3 * t, 1.2 * np.clip((t - 0.4) / 0.5, 0, 1)
+    desvio = np.radians(torcido) * np.column_stack([inclinacion, 0 * t, alabeo])
     giro = GiroCamara(
-        rotaciones=np.array([c.rotacion @ primera.T for c in camaras]),
+        rotaciones=Rotation.from_rotvec(desvio).as_matrix() @ rotaciones,
         focales=np.full(n, 1000.0),
         residuos=np.zeros(n),
         fiable=np.ones(n, bool),
@@ -194,6 +213,23 @@ POSTAS = [
 def test_las_marcas_afinan_la_medida_en_cualquier_posta(forma, sentido):
     giro, puntos, camaras = toma_directa(forma, altura=1.8, giro=130, n=45, brazo=0.4)
     observaciones = observar(forma, camaras, sentido)
+    pista = ajustar_pista(giro, puntos, TAMANO)
+    pares = [o for o in observaciones if o.calle % 2 == 0]
+    otras = [o for o in observaciones if o.calle % 2 == 1]
+    afinada = ajustar_con_marcas(pista, giro, puntos, TAMANO, pares)
+    errores = errores_de_zona(afinada, giro, TAMANO, otras)
+    assert len(errores) >= 2
+    assert max(abs(e) for e in errores.values()) < 0.2
+
+
+@pytest.mark.lento
+@pytest.mark.parametrize("distancia,torcido", [(3.0, -1.5), (6.0, 1.5)])
+def test_corrige_una_camara_que_se_tuerce_y_se_desplaza(distancia, torcido):
+    forma = FormaPista(distancia, (0.0, -1 / 34), (-5.0,), 0.008)
+    giro, puntos, camaras = toma_directa(
+        forma, altura=1.6, giro=130, n=45, brazo=0.4, torcido=torcido, camina=0.4
+    )
+    observaciones = observar(forma, camaras)
     pista = ajustar_pista(giro, puntos, TAMANO)
     pares = [o for o in observaciones if o.calle % 2 == 0]
     otras = [o for o in observaciones if o.calle % 2 == 1]
