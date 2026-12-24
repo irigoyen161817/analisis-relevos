@@ -220,7 +220,8 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 - **Decisión**: si en una carpeta `pistas/` hay un plano que encaja con el vídeo, la forma de la pista no se
   ajusta: se toma del plano. Las marcas de cada posta y calle se calculan con el reglamento, y con ellas se
   comprueba el encaje. Si no encaja, se usa el método de D-04. El
-  [diseño](superpowers/specs/2026-12-24-pista-conocida-design.md) está aprobado y sin programar.
+  [diseño](superpowers/specs/2026-12-24-pista-conocida-design.md) está aprobado. Ya se leen los planos y
+  la cámara admite distorsión (#67), pero `relevos pista` todavía no los usa.
 - **Motivo**: los vídeos se graban siempre en la misma pista. Al ajustar la forma y la cámara a la vez, los
   errores de la cámara se convertían en rectas y curvas que no existen.
 - **También**: con el plano se ajustan una focal y una distorsión de la lente para todo el vídeo. En el vídeo

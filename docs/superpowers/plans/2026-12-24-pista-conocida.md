@@ -55,7 +55,7 @@ lo mismo que las tareas 3 a 6: sirven de guía para el algoritmo, no para copiar
 
 ## Antes de empezar
 
-- [ ] Las PR 62, 64 y 66 están integradas en `main`.
+- [x] Las PR 62, 64 y 66 están integradas en `main`.
 - [x] Issues creadas, una por PR: #67 (tareas 1 y 2), #68 (3 a 5) y #69 (6 a 8). Cada una sale de `main` con la rama
   `feat/<n>-<slug>` y, si la anterior no está integrada, se apila con `gh stack`. La PR de la #67 lleva también el
   diseño, este plan y los cambios de `docs/decisiones.md`.
@@ -98,7 +98,7 @@ fuera y -1 desde dentro. `forma_desde` devuelve la forma tal como la usa el rest
 más cercano a la cámara y `v` alejándose de ella, con la línea de referencia en el borde exterior o interior,
 según el lado. Lleva los tramos que hay a 100 m a cada lado.
 
-- [ ] **Paso 1: tests.** Con `PLANO = PistaConocida("PRUEBA", 36.5, 84.39)`:
+- [x] **Paso 1: tests.** Con `PLANO = PistaConocida("PRUEBA", 36.5, 84.39)`:
 
 ```python
 @pytest.mark.parametrize(
@@ -144,13 +144,13 @@ def test_la_forma_es_la_del_plano_vista_desde_la_camara(s, lado):
   `calles` 0: un aviso que contiene el nombre del archivo), `test_busca_la_carpeta_mas_cercana` (vídeo en
   `data/ATL1-ATL2/v.mp4` y planos en `data/pistas/`) y `test_sin_carpeta_no_hay_planos` (`([], [])`).
 
-- [ ] **Paso 2:** `pytest tests/test_conocidas.py -q`. Falla: no existe `relevos.conocidas`.
-- [ ] **Paso 3: implementar.** La calle 1 se mide a 30 cm del borde y las demás a 20 cm de su línea interior.
+- [x] **Paso 2:** `pytest tests/test_conocidas.py -q`. Falla: no existe `relevos.conocidas`.
+- [x] **Paso 3: implementar.** La calle 1 se mide a 30 cm del borde y las demás a 20 cm de su línea interior.
   Posición por la calle: `meta + vuelta_de_la_calle - (400 - 100 * posta) + (-20, 0, 10)[limite]`. En curva,
   esos metros pasan a `s` multiplicando por `radio / radio_de_la_calle`; en recta, tal cual. `v` es la distancia
   al segmento que une los centros de las curvas menos el radio.
-- [ ] **Paso 4:** el mismo `pytest`, en verde, y `ruff check .`.
-- [ ] **Paso 5: commit** `[#67] Leer los planos de las pistas conocidas`.
+- [x] **Paso 4:** el mismo `pytest`, en verde, y `ruff check .`.
+- [x] **Paso 5: commit** `[#67] Leer los planos de las pistas conocidas`.
 
 ### Tarea 2: Cámara con distorsión
 
@@ -159,7 +159,7 @@ def test_la_forma_es_la_del_plano_vista_desde_la_camara(s, lado):
 **Produce:** `Camara.distorsion: float = 0.0`, último campo. Un punto de la imagen a `r` del centro, en unidades
 de focal, se ve en la dirección `r * (1 + distorsion * r**2)`.
 
-- [ ] **Paso 1: tests.**
+- [x] **Paso 1: tests.**
 
 ```python
 @pytest.mark.parametrize("k", [-0.1, -0.035, 0.0, 0.05])
@@ -185,11 +185,11 @@ def test_lo_que_cae_muy_fuera_de_la_imagen_no_se_proyecta():
     assert np.isnan(camara.proyectar(np.array([[30.0, 1.0, 0.0]]))).all()
 ```
 
-- [ ] **Paso 2:** `pytest tests/test_geometria.py -q`. Falla: `Camara` no admite el sexto argumento.
-- [ ] **Paso 3: implementar.** `proyectar` invierte la fórmula con ocho vueltas de punto fijo y da NaN si el rayo
+- [x] **Paso 2:** `pytest tests/test_geometria.py -q`. Falla: `Camara` no admite el sexto argumento.
+- [x] **Paso 3: implementar.** `proyectar` invierte la fórmula con ocho vueltas de punto fijo y da NaN si el rayo
   pasa de 1,5 focales del centro **solo cuando hay distorsión**; con 0, el resultado es idéntico al actual.
-- [ ] **Paso 4:** `pytest -n 4 -m "not lento"`, todo en verde.
-- [ ] **Paso 5: commit** `[#67] Admitir la distorsión de la lente en la cámara`.
+- [x] **Paso 4:** `pytest -n 4 -m "not lento"`, todo en verde.
+- [x] **Paso 5: commit** `[#67] Admitir la distorsión de la lente en la cámara`.
 
 ### Tarea 3: Ajuste de la cámara con la forma fija
 
