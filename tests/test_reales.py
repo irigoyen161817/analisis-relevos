@@ -13,9 +13,10 @@ import numpy as np
 import pytest
 
 from relevos.geometria import ANCHO_CALLE
+from relevos.medida import medir_video
 from relevos.pista import separacion_de_medida
 from relevos.video import info_video
-from relevos.zona import ERROR_ADMISIBLE, medir_video
+from relevos.zona import ERROR_ADMISIBLE
 
 DATOS = Path(__file__).parent.parent / "data"
 REFERENCIAS = sorted((DATOS / "referencias").glob("*.json"))

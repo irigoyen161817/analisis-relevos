@@ -3,6 +3,7 @@ import pytest
 from sintetico import CALLES, avanzar, crear_escena, mixta, separacion_de_medida, zonas_de
 
 from relevos.geometria import ANCHO_CALLE, Camara, FormaPista, rotacion_mirando
+from relevos.medida import medir_video
 from relevos.pista import ErrorPista, Observacion, PistaMedida
 from relevos.video import info_video
 from relevos.zona import (
@@ -18,7 +19,6 @@ from relevos.zona import (
     error_de_zona,
     exigir_calles,
     localizar_marcas,
-    medir_video,
     reconocer_zonas,
     sentido_del_giro,
 )

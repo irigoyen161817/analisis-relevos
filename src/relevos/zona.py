@@ -582,9 +582,8 @@ def preparar(info: InfoVideo) -> Toma:
     return Toma(info, giro, fotos, puntos, (info.ancho, info.alto))
 
 
-def medir_video(info: InfoVideo) -> Medida:
-    """Pista en metros y zona de entrega, a partir de un vídeo grabado girando el móvil."""
-    toma = preparar(info)
+def medir_sin_plano(toma: Toma) -> Medida:
+    """Pista en metros y zona de entrega, deducidas de las líneas y las marcas."""
     giro, fotos, puntos, tamano = toma.giro, toma.fotos, toma.puntos, toma.tamano
     pista = inicial = ajustar_pista(giro, puntos, tamano)
 

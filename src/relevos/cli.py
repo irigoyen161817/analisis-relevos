@@ -8,9 +8,10 @@ from pathlib import Path
 from relevos import __version__
 from relevos.camara import ErrorCamara
 from relevos.dibujo import dibujar_ortofoto, dibujar_video
+from relevos.medida import medir_video
 from relevos.pista import ErrorPista
 from relevos.video import ErrorVideo, info_video
-from relevos.zona import ERROR_ADMISIBLE, medir_video
+from relevos.zona import ERROR_ADMISIBLE
 
 
 def comando_info(args: argparse.Namespace) -> int:
