@@ -2,11 +2,13 @@ import numpy as np
 import pytest
 from sintetico import CALLES, avanzar, crear_escena, mixta, separacion_de_medida, zonas_de
 
-from relevos.geometria import Camara, FormaPista, rotacion_mirando
+from relevos.geometria import ANCHO_CALLE, Camara, FormaPista, rotacion_mirando
 from relevos.pista import ErrorPista, Observacion, PistaMedida
 from relevos.video import info_video
 from relevos.zona import (
+    DETALLE,
     Marca,
+    Ortofoto,
     Zona,
     buscar_marcas,
     cargar_fotos,
@@ -231,6 +233,76 @@ def vista(request, tmp_path_factory):
     fotos = cargar_fotos(info_video(escena.ruta), range(0, 60, 4))
     pista = PistaMedida(escena.forma, escena.camaras, np.ones(60, bool), 0.0, CALLES, np.zeros(0))
     return escena, fotos, pista, crear_ortofoto(fotos, pista)
+
+
+AZUL, AZUL_OSCURO, SETO = (150, 110, 70), (125, 90, 55), (50, 120, 70)
+ROJO, CESPED, CEMENTO = (70, 80, 170), (60, 130, 95), (150, 155, 160)
+
+
+def a_la_sombra(color, luz):
+    return tuple(luz * c for c in color)
+
+
+def con_bruma(color, parte):
+    return tuple((1 - parte) * c + parte * 200 for c in color)
+
+
+def vista_pintada(suelos, distinguidas):
+    """Vista cenital con una raya blanca en u = 0 en cada calle; `suelos` da su color."""
+    v0 = -ANCHO_CALLE / 2
+    alto = int((len(suelos) + 1) * ANCHO_CALLE / DETALLE)
+    ruido = np.random.default_rng(4).normal(0, 1.5, (alto, 600, 3))
+    imagen = np.zeros((alto, 600, 3))
+    calles = (np.arange(alto) * DETALLE + v0) // ANCHO_CALLE
+    for calle, suelo in enumerate(suelos):
+        imagen[calles == calle] = suelo
+    imagen[:, 299:302] = 235
+    imagen = np.clip(imagen + ruido, 0, 255).astype(np.uint8)
+    vista = np.ones(imagen.shape[:2], bool)
+    return Ortofoto(imagen, vista, -300 * DETALLE, v0, len(suelos), distinguidas)
+
+
+def test_una_raya_en_el_seto_no_es_una_marca():
+    orto = vista_pintada([AZUL, AZUL_OSCURO, AZUL, SETO, SETO], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2}
+
+
+def test_las_calles_lejanas_que_no_se_distinguen_conservan_sus_marcas():
+    orto = vista_pintada([AZUL, AZUL_OSCURO, AZUL, AZUL_OSCURO, SETO], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2, 3}
+
+
+@pytest.mark.parametrize(
+    "cerca, lejos",
+    [
+        (AZUL, a_la_sombra(AZUL, 0.6)),
+        (ROJO, a_la_sombra(ROJO, 0.6)),
+        (a_la_sombra(ROJO, 0.6), ROJO),
+        (AZUL, con_bruma(AZUL, 0.2)),
+        (ROJO, con_bruma(ROJO, 0.2)),
+    ],
+    ids=["sombra-azul", "sombra-rojo", "sombra-cerca", "bruma-azul", "bruma-rojo"],
+)
+def test_la_sombra_y_la_bruma_no_quitan_marcas_lejanas(cerca, lejos):
+    orto = vista_pintada([cerca, cerca, cerca, lejos, lejos], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2, 3, 4}
+
+
+@pytest.mark.parametrize("pista", [AZUL, ROJO], ids=["azul", "rojo"])
+@pytest.mark.parametrize(
+    "fuera",
+    [SETO, a_la_sombra(SETO, 0.6), CESPED, CEMENTO],
+    ids=["seto", "seto-a-la-sombra", "cesped", "cemento"],
+)
+def test_una_raya_fuera_de_la_pista_no_es_una_marca(pista, fuera):
+    orto = vista_pintada([pista, pista, pista, fuera, fuera], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2}
+
+
+def test_la_acera_no_pasa_por_una_pista_gris_azulada():
+    pista, acera = (135, 124, 112), (140, 143, 150)
+    orto = vista_pintada([pista, pista, pista, acera, acera], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2}
 
 
 def marcas_visibles(escena, orto):
