@@ -15,7 +15,7 @@ explica por qué. El diseño vigente está en
 `docs/superpowers/specs/2026-12-23-analisis-automatico-design.md`.
 
 **Contexto del proyecto**: `docs/decisiones.md` recoge la idea general del proyecto: objetivo,
-estado actual, hoja de ruta, decisiones técnicas agrupadas por tema (D-01…D-11), parámetros
+estado actual, hoja de ruta, decisiones técnicas agrupadas por tema (D-01…D-12), parámetros
 vigentes y preguntas abiertas. Léelo al empezar una sesión y tenlo en cuenta en **cualquier tarea** (código, issues,
 docs, revisiones): lo que se haga tiene que encajar con sus decisiones y parámetros. Si una tarea
 choca con una decisión o la issue dice otra cosa que el documento, avisa antes de seguir en vez

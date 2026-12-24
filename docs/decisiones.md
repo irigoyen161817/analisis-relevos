@@ -122,6 +122,7 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   la zona: la línea central está a 20 m del inicio y a 10 m del final. Se ajusta con unas calles y se
   comprueba con las demás. El lado de 20 m da el sentido de carrera. Vale para cualquiera de las tres
   postas: no se supone el lugar, ni el color o la forma de las marcas.
+  Si el plano de una pista conocida encaja, se usa en lugar de este ajuste (D-12).
   Si al imponer las marcas las líneas de calle encajan bastante peor, no eran las de la zona y no hay
   medida. Tampoco la hay si no se puede saber el sentido, o si el giro del móvil es claro y contradice
   a las marcas: en una pista con las marcas anteriores a 2018 y la línea central borrada, los 20 y 10 m
@@ -213,6 +214,20 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   el proyecto no usa). Con superpowers no se hace la copia selectiva, porque el hook que carga
   `using-superpowers` al empezar cada sesión solo llega con el plugin.
 
+### D-12 · Pistas conocidas
+#61, #67, #68, #69
+
+- **Decisión**: si en una carpeta `pistas/` hay un plano que encaja con el vídeo, la forma de la pista no se
+  ajusta: se toma del plano. Las marcas de cada posta y calle se calculan con el reglamento, y con ellas se
+  comprueba el encaje. Si no encaja, se usa el método de D-04. El
+  [diseño](superpowers/specs/2026-12-24-pista-conocida-design.md) está aprobado y sin programar.
+- **Motivo**: los vídeos se graban siempre en la misma pista. Al ajustar la forma y la cámara a la vez, los
+  errores de la cámara se convertían en rectas y curvas que no existen.
+- **También**: con el plano se ajustan una focal y una distorsión de la lente para todo el vídeo. En el vídeo
+  6, no tenerla en cuenta exageraba el giro unos 5°.
+- **Privacidad**: el plano va en `data/`, y en el repo la pista solo tiene un alias.
+- **Descartado**: medir solo en la pista conocida, y seguir mejorando solo la búsqueda genérica.
+
 ## 4. Ajustes y parámetros
 
 Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
@@ -266,6 +281,10 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   1 a 5. En el 2, el 3 y el 4 corren pegados a la línea de fuera y a ratos la pisan, así que un solo
   paso no basta. (#22)
 - ¿Aguanta el seguimiento cuando los atletas se tapan en el pase? (#22)
+- ¿Cuánto mide de verdad la pista conocida? La ortofoto da 36,1 m de radio y rectas de 85,5 m; un plano de
+  2024, 36,50 y 84,4 m. Se decide midiendo entre los bordes interiores de las dos rectas: 72,2 o 73,0 m. (#61)
+- ¿Por qué no encaja el plano en los vídeos 2 y 5? Son los grabados desde más lejos. En el 2 se cuenta una calle
+  de menos y en el 5 la cámara no se ajusta bien. (#61)
 
 ## 6. Bitácora
 
@@ -303,6 +322,11 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-24** — El ajuste con marcas corrige la cámara de cada fotograma (#61, D-02), y el vídeo 4 pasa
   de 0,33 a 0,19 m en su calle. Las verticales de los edificios confirmaron el fallo, pero no se usan: el
   resultado es casi igual sin ellas y no siempre habrá edificios.
+- **2026-12-24** — El vídeo 6 no se mide porque el ajuste inventa la forma de la pista. El usuario aprueba usar
+  el plano de la pista conocida y dejar el método actual como alternativa (#61, D-12). En una prueba fuera
+  del código, las nueve marcas nítidas del vídeo 6 quedan a 0,15 m o menos de donde las pone el plano.
+- **2026-12-24** — Prueba del plano en los seis vídeos, fuera del código (#61, D-12): encaja en el 1, el 3, el 4
+  y el 6, con 0,15 m de fallo como mucho. En el 2 y el 5 no, y ahí queda el método actual.
 - **2026-12-24** — El tramo de curva cerrado de los vídeos 3 y 4 sale de no corregir la lente (#61): al
   corregirla, su radio pasa de unos 25 y 23 m a 35 y 37. No se cambia el ajuste, porque los vídeos 2 y 4
   pueden quedarse sin medida. El usuario decide cerrar la #61 y seguir con el plano de la pista (#67).
