@@ -47,8 +47,10 @@ VUELTAS = 4
 CALLES_DE_MAS = 2
 # Cuánto puede cambiar el color del suelo (a y b de Lab) entre una calle y otra de la pista, y
 # metros a cada lado de la marca en los que se mira.
-CAMBIO_DE_SUELO = 8.0
+CAMBIO_DE_SUELO = 3.0
 TRAMO_DE_SUELO = 1.5
+# La sombra y la bruma apagan el color sin cambiar el tono: hasta qué parte puede quedar.
+COLOR_APAGADO = 0.6
 
 A_CENTRO, A_FIN = 20.0, 10.0
 CALLES_MINIMAS = 3
@@ -310,7 +312,14 @@ def crear_ortofoto(fotos: Fotos, pista: PistaMedida) -> Ortofoto:
         pila[~np.array([dentro[:, tramo] for _, dentro in utiles])] = np.nan
         visto = vista[:, tramo]
         imagen[:, tramo][visto] = np.nanmedian(pila[:, visto], axis=0)
-    return Ortofoto(imagen, vista, float(us[0]), float(vs[0]), calles, pista.calles)
+    return Ortofoto(
+        imagen,
+        vista,
+        float(us[0]),
+        float(vs[0]),
+        calles=calles,
+        distinguidas=pista.calles,
+    )
 
 
 def _perfil(franja: np.ndarray) -> np.ndarray:
@@ -325,7 +334,7 @@ def _perfil(franja: np.ndarray) -> np.ndarray:
 
 
 def _tono_del_suelo(orto: Ortofoto, calle: int, u: float) -> np.ndarray | None:
-    """Color del suelo de una calle cerca de u, sin la luz, que cambia con las sombras."""
+    """Color del suelo de una calle cerca de u: a y b de Lab, sin la luminosidad."""
     desde, hasta = orto.columnas(u - TRAMO_DE_SUELO), orto.columnas(u + TRAMO_DE_SUELO)
     zona = orto.franja(calle), slice(max(desde, 0), max(hasta, 0))
     visto = orto.vista[zona]
@@ -335,13 +344,19 @@ def _tono_del_suelo(orto: Ortofoto, calle: int, u: float) -> np.ndarray | None:
     return np.median(lab[visto][:, 1:], axis=0)
 
 
+def _cambio_de_suelo(suelo: np.ndarray, tono: np.ndarray) -> float:
+    """Diferencia entre dos colores si uno puede ser el otro más o menos apagado."""
+    parte = suelo @ tono / max(tono @ tono, 1e-6)
+    return float(np.linalg.norm(suelo - np.clip(parte, COLOR_APAGADO, 1 / COLOR_APAGADO) * tono))
+
+
 def _en_la_pista(orto: Ortofoto, marca: Marca) -> bool:
     """Si el suelo de la marca es como el de alguna calle que se distingue bien."""
     if marca.calle < orto.distinguidas:
         return True
     suelo = _tono_del_suelo(orto, marca.calle, marca.u)
     tonos = [_tono_del_suelo(orto, calle, marca.u) for calle in range(orto.distinguidas)]
-    cambios = [np.linalg.norm(suelo - tono) for tono in tonos if tono is not None]
+    cambios = [_cambio_de_suelo(suelo, tono) for tono in tonos if tono is not None]
     return bool(cambios) and min(cambios) < CAMBIO_DE_SUELO
 
 
