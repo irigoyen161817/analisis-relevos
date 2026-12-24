@@ -52,8 +52,11 @@ directo y página web o aplicación móvil.
   mano lo confirman. Tarda de 2 a 4 minutos por vídeo.
 - **Control por calle** (#63) y **cámara corregida** (#61): los vídeos 1 a 4 cumplen el control en la calle
   de los atletas. El error es de 0,14 m en el 1, 0,07 m en el 2, 0,19 m en el 3 y 0,18 m en el 4.
-- **En curso** (#61): en el vídeo 5 no se llegan a ajustar las líneas.
-- **Siguiente**: F4 Atletas (#22), que necesita su plan.
+- **Sin medida**: el vídeo 5, en el que no se llegan a ajustar las líneas (§5).
+- **Lente** (#61): el tramo de curva cerrado de los vídeos 3 y 4 sale porque no se corrige la distorsión de
+  la lente. El ajuste actual sigue sin corregirla.
+- **Siguiente**: medir con el plano de una pista conocida, que sí la tendrá en cuenta (#67, #68, #69).
+  Después, F4 Atletas (#22), que necesita su plan.
 - **Vídeos**: hay cinco en `data/`, grabados con el móvil en mano (cuatro a 720p y 60 fps, y uno a 4K y
   30 fps).
 
@@ -245,14 +248,15 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   entre 0,07 y 0,13 m cortos. En el otro no hay distancias anotadas. (#7)
 - ¿Generaliza la corrección de la cámara? Su peso se ha elegido con los mismos cuatro vídeos, y empeora
   algo los que ya iban bien: 0,07 m a 0,14 en el 1 y 0,04 a 0,19 en el 3. (#7, #61)
-- ¿Por qué falla aún la calle 3 del vídeo 3 (0,57 m)? Su inicio solo se localiza en un fotograma y de muy
-  lejos. No lo arregló ninguno de estos cambios, probados antes de corregir la cámara: partir de una sola
-  curva, corregir el giro exagerado por el brazo, añadir el desplazamiento de quien graba y dar menos
-  peso a las marcas lejanas. En esas marcas, un píxel vertical son de 9 a 15 cm de pista. (#61)
-- ¿Es real el tramo de curva cerrado, de 23-25 m de radio, de los vídeos 3 y 4? Sigue saliendo con la
-  cámara corregida. Sin él, el error de las calles es parecido y las líneas encajan solo un poco peor. (#61)
+- ¿Cómo corregir la lente cuando no hay plano de la pista? Con una distorsión de -0,03, el error en la calle
+  de los atletas baja de 0,14 a 0,06 m en el vídeo 1 y de 0,19 a 0,03 en el 3. La calle 3 del vídeo 3 pasa de
+  0,59 a 0,05. Pero el 3 solo se mide si se amplía de 0,6 a 0,8 m el margen para reconocer marcas, el 2 deja
+  de medirse y el 4 da 0,12 m o nada, según se corrija la imagen o los puntos ya detectados: la búsqueda
+  inicial cambia mucho con diferencias así de pequeñas. (#61)
 - ¿Se puede medir desde lejos y a ras de pista? En el vídeo 5 el bordillo está a unos 10 m. En una escena
   sintética así, con solo las líneas, 30 m salen entre 27 y 29; con el bordillo a 4 m, salen 30,0. (#61)
+  La lente no es la causa: con distorsiones de -0,03 y -0,06 las líneas encajan igual o peor. Que la pista
+  quede demasiado lejos sigue siendo lo más probable, sin confirmar.
 - ¿Se puede bajar de 2-4 minutos por vídeo? Lo más lento es emparejar el fondo y repetir ajustes.
 - ¿Cuánto falsea las medidas que quien graba se desplace despacio? En un vídeo sintético, moverse 1 m
   en 4 s no se detecta y da 0,6° de error en el giro. En el vídeo 3, un mismo punto de la pista cambia
@@ -299,3 +303,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-24** — El ajuste con marcas corrige la cámara de cada fotograma (#61, D-02), y el vídeo 4 pasa
   de 0,33 a 0,19 m en su calle. Las verticales de los edificios confirmaron el fallo, pero no se usan: el
   resultado es casi igual sin ellas y no siempre habrá edificios.
+- **2026-12-24** — El tramo de curva cerrado de los vídeos 3 y 4 sale de no corregir la lente (#61): al
+  corregirla, su radio pasa de unos 25 y 23 m a 35 y 37. No se cambia el ajuste, porque los vídeos 2 y 4
+  pueden quedarse sin medida. El usuario decide cerrar la #61 y seguir con el plano de la pista (#67).
