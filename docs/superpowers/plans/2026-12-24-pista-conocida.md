@@ -237,7 +237,7 @@ daría un vídeo de 1280x720 con focal 1150. `giro` lleva el error `torcido` en 
 desplazamiento. Las parejas del suelo salen de puntos al azar entre 2 y 12 m, y las del fondo, a 80 m. Ruido de
 0,4 px en todo.
 
-- [ ] **Paso 1: tests**, marcados `lento`. Se parte del encaje verdadero con `s` corrida 0,3 m, `v` corrida 0,2 m,
+- [x] **Paso 1: tests**, marcados `lento`. Se parte del encaje verdadero con `s` corrida 0,3 m, `v` corrida 0,2 m,
   altura 1,5 m y distorsión 0:
 
 ```python
@@ -259,8 +259,8 @@ def test_4k_da_lo_mismo():
   `error_a_lo_largo` proyecta 12 puntos del plano a menos de 15 m, los devuelve al suelo con el encaje, resta la
   mediana en `s` (la posición la fijan las marcas) y da el máximo.
 
-- [ ] **Paso 2:** `pytest tests/test_encaje.py -q`. Falla: no existe `relevos.encaje`.
-- [ ] **Paso 3: implementar.** `least_squares` con `jac_sparsity`, y siete incógnitas comunes más cinco por
+- [x] **Paso 2:** `pytest tests/test_encaje.py -q`. Falla: no existe `relevos.encaje`.
+- [x] **Paso 3: implementar.** `least_squares` con `jac_sparsity`, y siete incógnitas comunes más cinco por
   fotograma (tres giros y dos desplazamientos). Residuos, todos por `e / sqrt(1 + e²)`:
 
 | Término | Error esperado | Peso |
@@ -277,8 +277,12 @@ def test_4k_da_lo_mismo():
   debajo de -0,12 y fondo por encima de 0 en la componente vertical del rayo, cada grupo filtrado con
   `cv2.findHomography` (`USAC_MAGSAC`) y 22 parejas como mucho por cada dos fotogramas. Todos los píxeles se
   pasan a 1280 de ancho al entrar.
-- [ ] **Paso 4:** los tests, en verde. Anotar cuánto tardan.
-- [ ] **Paso 5: commit** `[#68] Ajustar la cámara con la forma de la pista fija`.
+- [x] **Paso 4:** los tests, en verde. Anotar cuánto tardan.
+- [x] **Paso 5: commit** `[#68] Ajustar la cámara con la forma de la pista fija`.
+
+**Cambios al hacerla:** antes del primer tope se tantea la altura con la que las líneas quedan a múltiplos del
+ancho de calle, porque con un 9 % de error las lejanas caían en la de al lado. El test compara la `v` del móvil,
+no la de quien graba: el brazo y un paso hacia la pista se ven igual.
 
 ### Tarea 4: Punto de partida sin ayuda
 
@@ -289,7 +293,7 @@ envuelve lo que hoy hacen `_repartir`, `_juntar` y `_semillas`, y
 `encaje.encajar(plano, giro, puntos, parejas, tamano, procesos=1) -> list[Encaje]`, de mejor a peor acierto y sin
 repetidos. Lista vacía si no hay ninguna semilla.
 
-- [ ] **Paso 1: tests**, `lento`:
+- [x] **Paso 1: tests**, `lento`:
 
 ```python
 @pytest.mark.parametrize(("s", "v"), CASOS)
@@ -306,8 +310,8 @@ def test_sin_lineas_no_hay_encaje():
 
   `v` puede salir corrida un número entero de calles: eso lo resuelve la Tarea 5.
 
-- [ ] **Paso 2:** fallan por falta de `encajar`.
-- [ ] **Paso 3: implementar.**
+- [x] **Paso 2:** fallan por falta de `encajar`.
+- [x] **Paso 3: implementar.**
   1. Por cada semilla, su altura y, si pasa de 2,4 m, también la mitad.
   2. Lado según el signo de la curvatura; los dos si el radio pasa de 90 m.
   3. `s` de partida: 20, 57 y 93 en curva; 57, 118, 137, 156, 175 y 194 si puede ser recta. Con otras medidas,
@@ -315,8 +319,12 @@ def test_sin_lineas_no_hay_encaje():
   4. Ajuste corto del sector de la semilla. Pasan los diez mejores, dos como mucho por semilla, lado y tipo.
   5. Crecer de tres en tres fotogramas por cada lado (tope 0,35 m). Un fotograma nuevo hereda la corrección de su
      vecino. Al final, todo junto con topes 0,35, 0,2 y 0,12 y `final=True`.
-- [ ] **Paso 4:** en verde.
-- [ ] **Paso 5: commit** `[#68] Encontrar desde dónde se graba con el plano`.
+- [x] **Paso 4:** en verde.
+- [x] **Paso 5: commit** `[#68] Encontrar desde dónde se graba con el plano`.
+
+**Cambios al hacerla:** `encajar` corre la cuenta de calles hasta la que mejor explica las líneas, con
+`lineas_vistas`, que por eso está en `encaje.py`. Con tres calles de más, las distancias fallaban cerca de 1 m. En
+plena recta, dentro y fuera de la pista dan el mismo acierto: el lado lo deciden las marcas en la tarea 6.
 
 ### Tarea 5: Color de las marcas e hipótesis
 
@@ -348,7 +356,7 @@ def casar(marcas, plano, posta, corre, tolerancia=0.35, alcance=None) -> Hipotes
 def ordenar_hipotesis(marcas, plano, lineas: tuple[int, int]) -> list[Hipotesis]
 ```
 
-- [ ] **Paso 1: tests**, rápidos, con marcas inventadas a partir de `PLANO.marca`:
+- [x] **Paso 1: tests**, rápidos, con marcas inventadas a partir de `PLANO.marca`:
 
 ```python
 @pytest.mark.parametrize("posta", [1, 2, 3])
@@ -374,15 +382,18 @@ def test_una_marca_suelta_no_arrastra_a_las_demas():
   Para `color_de_marca`, una ortofoto pintada con `Ortofoto(...)`: raya amarilla, blanca y sombra sobre pista azul
   dan `"amarillo"`, `"blanco"` y `None`.
 
-- [ ] **Paso 2:** fallan por falta de módulo.
-- [ ] **Paso 3: implementar.** Color: diferencia de la `b` de Lab entre la raya (3 columnas) y los lados (de 6 a 14
+- [x] **Paso 2:** fallan por falta de módulo.
+- [x] **Paso 3: implementar.** Color: diferencia de la `b` de Lab entre la raya (3 columnas) y los lados (de 6 a 14
   columnas); más de 5 es amarillo, y menos de 2 con fuerza mayor de 5, blanco. Peso de una marca:
   `clip(fuerza / 10, 0.3, 1)`. `casar` prueba como desplazamiento el de cada pareja posible y se queda con el que
   suma más peso; el definitivo es la mediana. Sin `colores` en el plano, no se mira el color. Se descartan las
   marcas de calles sin línea vista a los dos lados. Una línea cuenta como vista con el 7 % de los puntos de la que
   más tiene, y se admite un hueco de una.
-- [ ] **Paso 4:** en verde.
-- [ ] **Paso 5: commit** `[#68] Reconocer la posta y el número de calle con el plano`.
+- [x] **Paso 4:** en verde.
+- [x] **Paso 5: commit** `[#68] Reconocer la posta y el número de calle con el plano`.
+
+**Cambios al hacerla:** el color descuenta lo que subiría la `b` una raya blanca, porque sobre una pista azul el
+blanco nítido salía amarillo. Hacen falta tres marcas casadas y cada sitio se queda con una sola.
 
 ### Tarea 6: Control y resultado
 

@@ -72,6 +72,7 @@ def test_ida_y_vuelta_entre_mundo_y_calles():
     s, v = np.meshgrid(np.arange(0, PLANO.vuelta, 7.3), [-3.0, 0.0, 5.0, 12.0])
     s2, v2 = PLANO.a_calles(PLANO.a_mundo(s, v))
     assert v2 == pytest.approx(v)
+    assert PLANO.separacion(PLANO.a_mundo(s, v)) == pytest.approx(v)
     assert np.mod(s2 - s + 1, PLANO.vuelta) == pytest.approx(1)
 
 
@@ -175,3 +176,18 @@ def test_encuentra_la_carpeta_con_una_ruta_relativa(tmp_path, monkeypatch):
 
 def test_sin_carpeta_no_hay_planos(tmp_path):
     assert buscar_planos(tmp_path / "v.mp4") == ([], [])
+
+
+def test_los_colores_admiten_mayusculas(tmp_path):
+    colores = {"inicio": "Amarillo", "centro": "BLANCO ", "fin": "amarillo"}
+    assert leer_plano(guardar(tmp_path, colores=colores)).colores == (
+        "amarillo",
+        "blanco",
+        "amarillo",
+    )
+
+
+def test_un_color_que_no_se_reconoce_no_vale(tmp_path):
+    colores = {"inicio": "verde", "centro": "blanco", "fin": "amarillo"}
+    with pytest.raises(ErrorPlano, match="amarillo.*blanco"):
+        leer_plano(guardar(tmp_path, colores=colores))

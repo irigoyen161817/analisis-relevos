@@ -55,7 +55,9 @@ directo y página web o aplicación móvil.
 - **Sin medida**: el vídeo 5, en el que no se llegan a ajustar las líneas (§5).
 - **Lente** (#61): el tramo de curva cerrado de los vídeos 3 y 4 sale porque no se corrige la distorsión de
   la lente. El ajuste actual sigue sin corregirla.
-- **Siguiente**: medir con el plano de una pista conocida, que sí la tendrá en cuenta (#67, #68, #69).
+- **Pista conocida**: con el plano ya se encuentra la cámara, la posta y la calle (#67, #68), pero
+  `relevos pista` todavía no lo usa.
+- **Siguiente**: medir la zona con el plano cuando encaja con el vídeo (#69).
   Después, F4 Atletas (#22), que necesita su plan.
 - **Vídeos**: hay cinco en `data/`, grabados con el móvil en mano (cuatro a 720p y 60 fps, y uno a 4K y
   30 fps).
@@ -220,8 +222,12 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 - **Decisión**: si en una carpeta `pistas/` hay un plano que encaja con el vídeo, la forma de la pista no se
   ajusta: se toma del plano. Las marcas de cada posta y calle se calculan con el reglamento, y con ellas se
   comprueba el encaje. Si no encaja, se usa el método de D-04. El
-  [diseño](superpowers/specs/2026-12-24-pista-conocida-design.md) está aprobado. Ya se leen los planos y
-  la cámara admite distorsión (#67), pero `relevos pista` todavía no los usa.
+  [diseño](superpowers/specs/2026-12-24-pista-conocida-design.md) está aprobado. Ya se leen los planos
+  (#67) y se encuentran la cámara, la posta y la calle (#68), pero `relevos pista` todavía no los usa.
+- **Cuenta de calles**: las líneas que se ven tienen que caber en el plano. Entre las cuentas posibles, primero
+  gana la que mejor explica las líneas y después, la que explica más marcas. No valen las que llevan la cámara de
+  una curva a una recta: las líneas ya dicen en cuál está.
+- **Lado**: en plena recta, grabar desde dentro o desde fuera explica igual las líneas. Lo deciden las marcas.
 - **Motivo**: los vídeos se graban siempre en la misma pista. Al ajustar la forma y la cámara a la vez, los
   errores de la cámara se convertían en rectas y curvas que no existen.
 - **También**: con el plano se ajustan una focal y una distorsión de la lente para todo el vídeo. En el vídeo
@@ -249,6 +255,9 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Cambio de color admisible del suelo en las calles que no se distinguen | 3 (a y b de Lab), a 1,5 m a cada lado de la marca | D-04, `zona.py` |
 | Color que puede perder el suelo por la sombra o la bruma | Hasta quedar en 0,6 veces el de otra calle | D-04, `zona.py` |
 | Giro mínimo del móvil para saber el sentido | 20° | D-04, `zona.py` |
+| Acierto mínimo de las líneas sobre el plano | 0,15 en el ajuste corto y 0,2 al final; al azar no pasa de 0,08 | D-12, `encaje.py` |
+| Lo que puede apartarse una marca de su sitio en el plano | 0,6 m al buscar la posta y 0,35 m después | D-12, `hipotesis.py` |
+| Marcas mínimas para reconocer la posta | 3 | D-12, `hipotesis.py` |
 | Punto del pase objetivo (`L`) | 20 m | D-08 |
 | Zona objetivo del pase | 15-20 m | D-09 |
 | Distancia libre objetivo (`d_libre`) | 1,2 m | D-08 |
@@ -284,6 +293,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - ¿Aguanta el seguimiento cuando los atletas se tapan en el pase? (#22)
 - ¿Cuánto mide de verdad la pista conocida? La ortofoto da 36,1 m de radio y rectas de 85,5 m; un plano de
   2024, 36,50 y 84,4 m. Se decide midiendo entre los bordes interiores de las dos rectas: 72,2 o 73,0 m. (#61)
+- ¿Se confunden los colores con el sol bajo? Una raya blanca con luz muy cálida puede salir amarilla. La
+  referencia podría ser la línea de calle, que es blanca y sale en la misma imagen. (#69)
 - ¿Por qué no encaja el plano en los vídeos 2 y 5? Son los grabados desde más lejos. En el 2 se cuenta una calle
   de menos y en el 5 la cámara no se ajusta bien. (#61)
 
@@ -331,3 +342,7 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-24** — El tramo de curva cerrado de los vídeos 3 y 4 sale de no corregir la lente (#61): al
   corregirla, su radio pasa de unos 25 y 23 m a 35 y 37. No se cambia el ajuste, porque los vídeos 2 y 4
   pueden quedarse sin medida. El usuario decide cerrar la #61 y seguir con el plano de la pista (#67).
+- **2026-12-24** — Con el plano se encuentra la cámara sin ayuda (#68): en cinco tomas sintéticas, las distancias
+  fallan 0,02 m como mucho. En el vídeo 1 sale la misma cámara que en la prueba previa, sin usar aún las marcas.
+  En una pista azul, una raya blanca nítida salía amarilla: ahora se descuenta cuánto aclara. La revisión
+  encuentra que, con un solo tipo de marca a la vista, podía ir delante una posta que cambiaba la cámara de sitio.
