@@ -97,3 +97,48 @@ def test_escena_se_lee_con_info_video(tmp_path):
     escena = crear_escena(tmp_path / "e.mp4", segundos=0.2)
     assert info_video(escena.ruta).fotogramas == 12
     assert len(escena.camaras) == 12
+
+
+@pytest.mark.parametrize("k", [-0.1, -0.035, 0.0, 0.05])
+def test_la_distorsion_se_deshace(k):
+    camara = Camara(1.6, rotacion_mirando(0.3, -0.1, 0.02), 1100.0, (640.0, 360.0), (0.2, 0.1), k)
+    px = np.array([[640.0, 700.0], [20.0, 600.0], [1260.0, 500.0]])
+    suelo = camara.al_suelo(px)
+    assert camara.proyectar(np.column_stack([suelo, np.zeros(3)])) == pytest.approx(px, abs=0.01)
+
+
+def test_la_distorsion_negativa_aleja_del_centro_lo_que_se_ve():
+    # A media focal del centro, con -0,04, el rayo se abre 0,5 * (1 - 0,04 * 0,25) focales.
+    camara = Camara(1.6, rotacion_mirando(0, 0, 0), 1000.0, (640.0, 360.0), distorsion=-0.04)
+    punto = np.array([[0.495 * 10, 10.0, 1.6]])
+    assert camara.proyectar(punto)[0] == pytest.approx([1140.0, 360.0], abs=0.01)
+
+
+def test_la_distorsion_no_depende_de_la_escala():
+    camara = Camara(
+        1.6, rotacion_mirando(0.3, -0.1, 0.02), 1100.0, (640.0, 360.0), distorsion=-0.04
+    )
+    punto = np.array([[1.0, 9.0, 0.0]])
+    esperado = (camara.proyectar(punto) + 0.5) / 2 - 0.5
+    assert camara.a_escala(0.5).proyectar(punto) == pytest.approx(esperado)
+
+
+def test_lo_que_cae_muy_fuera_de_la_imagen_no_se_proyecta():
+    # Con distorsión negativa, un rayo muy abierto volvería a entrar en la imagen.
+    camara = Camara(1.6, rotacion_mirando(0.0, 0.0, 0.0), 1100.0, (640.0, 360.0), distorsion=-0.04)
+    assert np.isnan(camara.proyectar(np.array([[30.0, 1.0, 0.0]]))).all()
+
+
+def test_sin_distorsion_se_proyecta_por_lejos_que_caiga():
+    camara = Camara(1.6, rotacion_mirando(0.0, 0.0, 0.0), 1100.0, (640.0, 360.0))
+    assert camara.proyectar(np.array([[30.0, 1.0, 0.0]]))[0] == pytest.approx([33640.0, 2120.0])
+
+
+@pytest.mark.parametrize("k", [-0.2, -0.1, -0.04])
+def test_lo_que_se_proyecta_con_mucha_distorsion_vuelve_a_su_sitio(k):
+    camara = Camara(1.6, rotacion_mirando(0, 0, 0), 1100.0, (640.0, 360.0), distorsion=k)
+    suelo = np.column_stack([np.linspace(0, 15, 151), np.full(151, 10.0)])
+    px = camara.proyectar(np.column_stack([suelo, np.zeros(151)]))
+    visto = np.isfinite(px).all(axis=1)
+    assert visto[:70].all()
+    assert camara.al_suelo(px[visto]) == pytest.approx(suelo[visto], abs=0.05)

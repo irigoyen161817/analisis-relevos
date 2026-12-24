@@ -15,7 +15,7 @@ explica por qué. El diseño vigente está en
 `docs/superpowers/specs/2026-12-23-analisis-automatico-design.md`.
 
 **Contexto del proyecto**: `docs/decisiones.md` recoge la idea general del proyecto: objetivo,
-estado actual, hoja de ruta, decisiones técnicas agrupadas por tema (D-01…D-11), parámetros
+estado actual, hoja de ruta, decisiones técnicas agrupadas por tema (D-01…D-12), parámetros
 vigentes y preguntas abiertas. Léelo al empezar una sesión y tenlo en cuenta en **cualquier tarea** (código, issues,
 docs, revisiones): lo que se haga tiene que encajar con sus decisiones y parámetros. Si una tarea
 choca con una decisión o la issue dice otra cosa que el documento, avisa antes de seguir en vez
@@ -65,7 +65,8 @@ mensaje a stderr y código 1. Las salidas `--json` usan `ensure_ascii=False, all
 Hechos: `camara.py` (rotación y focal de cada fotograma con el fondo), `lineas.py` y
 `pista.py` (un solo ajuste de la pista a las líneas de calle, con escala por el ancho de 1,22 m
 y las marcas de zona a 20 y 10 m de la línea central),
-`zona.py` (vista cenital, marcas de la zona y `medir_video`, que lo une todo) y `dibujo.py`.
+`zona.py` (vista cenital, marcas de la zona y `medir_video`, que lo une todo), `dibujo.py` y
+`conocidas.py` (planos de pistas conocidas y sitio de cada marca; aún no se usa al medir, D-12).
 Previstos: `atletas.py` (YOLO-pose y trayectorias),
 `eventos.py` (marca, arranque y pase) y `marca.py` (cuánto moverla). El vídeo
 puede ser de cualquier posta: no suponer el lugar ni la forma. El detalle está en D-02 a D-10.

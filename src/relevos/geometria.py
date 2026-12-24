@@ -10,6 +10,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 ANCHO_CALLE = 1.22
+# Con distorsión, un rayo que se abre más de estas focales no puede caer en la imagen.
+APERTURA_MAXIMA = 1.5
 
 
 @dataclass(frozen=True)
@@ -153,6 +155,8 @@ class Camara:
     focal: float
     centro: tuple[float, float]
     posicion: tuple[float, float] = (0.0, 0.0)
+    distorsion: float = 0.0
+    """Lo que se ve a r focales del centro está en la dirección r * (1 + distorsion * r²)."""
 
     def a_escala(self, escala: float) -> "Camara":
         """La misma cámara para una imagen reducida."""
@@ -160,15 +164,33 @@ class Camara:
         return replace(self, focal=self.focal * escala, centro=centro)
 
     def proyectar(self, xyz: np.ndarray) -> np.ndarray:
-        """Píxel de cada punto del mundo; NaN si queda detrás de la cámara."""
+        """Píxel de cada punto del mundo; NaN detrás de la cámara o, con distorsión, muy fuera."""
         p = (np.asarray(xyz, float) - [*self.posicion, self.altura]) @ self.rotacion.T
         z = np.where(p[..., 2:] > 1e-6, p[..., 2:], np.nan)
-        return self.focal * p[..., :2] / z + np.asarray(self.centro)
+        plano = p[..., :2] / z
+        if self.distorsion:
+            plano = self._distorsionar(plano)
+        return self.focal * plano + np.asarray(self.centro)
+
+    def _distorsionar(self, plano: np.ndarray) -> np.ndarray:
+        apertura = np.linalg.norm(plano, axis=-1, keepdims=True)
+        maxima = APERTURA_MAXIMA
+        if self.distorsion < 0:
+            # Más allá, r * (1 + distorsion * r²) deja de crecer y no tiene inversa.
+            maxima = min(maxima, 2 / 3 / np.sqrt(-3 * self.distorsion))
+        apertura = np.where(apertura < maxima, apertura, np.nan)
+        r = apertura
+        for _ in range(8):
+            fallo = r * (1 + self.distorsion * r**2) - apertura
+            r = r - fallo / (1 + 3 * self.distorsion * r**2)
+        return plano / (1 + self.distorsion * r**2)
 
     def al_suelo(self, px: np.ndarray) -> np.ndarray:
         """Punto del suelo que se ve en cada píxel; NaN en el horizonte y por encima."""
         px = np.asarray(px, float)
         plano = (px - np.asarray(self.centro)) / self.focal
+        if self.distorsion:
+            plano = plano * (1 + self.distorsion * np.sum(plano**2, axis=-1, keepdims=True))
         rayo = np.concatenate([plano, np.ones_like(plano[..., :1])], axis=-1) @ self.rotacion
         z = np.where(rayo[..., 2:] < -1e-9, rayo[..., 2:], np.nan)
         return np.asarray(self.posicion) - self.altura * rayo[..., :2] / z
