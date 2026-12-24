@@ -2,11 +2,13 @@ import numpy as np
 import pytest
 from sintetico import CALLES, avanzar, crear_escena, mixta, separacion_de_medida, zonas_de
 
-from relevos.geometria import Camara, FormaPista, rotacion_mirando
+from relevos.geometria import ANCHO_CALLE, Camara, FormaPista, rotacion_mirando
 from relevos.pista import ErrorPista, Observacion, PistaMedida
 from relevos.video import info_video
 from relevos.zona import (
+    DETALLE,
     Marca,
+    Ortofoto,
     Zona,
     buscar_marcas,
     cargar_fotos,
@@ -231,6 +233,34 @@ def vista(request, tmp_path_factory):
     fotos = cargar_fotos(info_video(escena.ruta), range(0, 60, 4))
     pista = PistaMedida(escena.forma, escena.camaras, np.ones(60, bool), 0.0, CALLES, np.zeros(0))
     return escena, fotos, pista, crear_ortofoto(fotos, pista)
+
+
+AZUL, AZUL_OSCURO, SETO = (150, 110, 70), (125, 90, 55), (50, 120, 70)
+
+
+def vista_pintada(suelos, distinguidas):
+    """Vista cenital con una raya blanca en u = 0 en cada calle; `suelos` da su color."""
+    v0 = -ANCHO_CALLE / 2
+    alto = int((len(suelos) + 1) * ANCHO_CALLE / DETALLE)
+    ruido = np.random.default_rng(4).normal(0, 1.5, (alto, 600, 3))
+    imagen = np.zeros((alto, 600, 3))
+    calles = (np.arange(alto) * DETALLE + v0) // ANCHO_CALLE
+    for calle, suelo in enumerate(suelos):
+        imagen[calles == calle] = suelo
+    imagen[:, 299:302] = 235
+    imagen = np.clip(imagen + ruido, 0, 255).astype(np.uint8)
+    vista = np.ones(imagen.shape[:2], bool)
+    return Ortofoto(imagen, vista, -300 * DETALLE, v0, len(suelos), distinguidas)
+
+
+def test_una_raya_en_el_seto_no_es_una_marca():
+    orto = vista_pintada([AZUL, AZUL_OSCURO, AZUL, SETO, SETO], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2}
+
+
+def test_las_calles_lejanas_que_no_se_distinguen_conservan_sus_marcas():
+    orto = vista_pintada([AZUL, AZUL_OSCURO, AZUL, AZUL_OSCURO, SETO], distinguidas=3)
+    assert {m.calle for m in buscar_marcas(orto)} == {0, 1, 2, 3}
 
 
 def marcas_visibles(escena, orto):

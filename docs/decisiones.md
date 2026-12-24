@@ -41,7 +41,7 @@ directo y página web o aplicación móvil.
 
 ## 1. Estado actual
 
-*Actualizado: 2026-12-23*
+*Actualizado: 2026-12-24*
 
 - **F1 Entorno**: terminada. Paquete, CLI, CI, hooks, plantillas y `relevos info`.
 - **Cambio de enfoque** (#52): análisis automático sin platillos. Diseño en la
@@ -50,8 +50,11 @@ directo y página web o aplicación móvil.
   el control de precisión en los dos vídeos reales: al medir calles que no se usan en el ajuste, el
   peor fallo es de 0,16 m (vídeo 1) y 0,27 m (vídeo 2, en la calle más alejada). Marcas anotadas a
   mano lo confirman. Tarda de 2 a 4 minutos por vídeo.
+- **En curso** (#61): tres vídeos nuevos no cumplen el control. El 3 falla 0,67 m, el 4 falla 0,33 m
+  y en el 5 no se llegan a ajustar las líneas. Ya no se toman por marcas de zona las rayas del seto.
 - **Siguiente**: F4 Atletas (#22), que necesita su plan.
-- **Vídeos**: hay dos en `data/`, grabados con el móvil en mano (720p a 60 fps y 4K a 30 fps).
+- **Vídeos**: hay cinco en `data/`, grabados con el móvil en mano (cuatro a 720p y 60 fps, y uno a 4K y
+  30 fps).
 
 ## 2. Hoja de ruta
 
@@ -115,6 +118,9 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   medida. Tampoco la hay si no se puede saber el sentido, o si el giro del móvil es claro y contradice
   a las marcas: en una pista con las marcas anteriores a 2018 y la línea central borrada, los 20 y 10 m
   también salen, pero al revés. Si el móvil apenas gira, el sentido sale solo de las marcas y se avisa.
+  Las marcas se buscan también en dos calles más de las que se distinguen, por si las líneas lejanas no
+  se ven. En esas dos solo valen si el suelo tiene el color de alguna de las otras: si no, es césped,
+  un seto o el borde de la pista.
   La zona de una calle que se aparta más de 0,3 m de esas distancias no se da. Si la medida no es
   fiable, no se da ninguna: quedan el error, los datos de la pista y los dibujos, para ver qué ha fallado.
 - **Qué comprueba el error**: que las calles coincidan entre sí. No detecta un fallo común a todas, como
@@ -208,6 +214,7 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Longitud de la zona | 30 m, con la línea central a 20 m del inicio | D-04 |
 | Desajuste admisible de las líneas con las marcas | 0,06 m o 1,8 veces el inicial, y nunca más de 0,15 m | D-04, `zona.py` |
 | Error admisible al medir la zona | 0,3 m, en el conjunto y en cada calle | Control de precisión de F3 |
+| Cambio de color admisible del suelo en las calles que no se distinguen | 8 (a y b de Lab), a 1,5 m a cada lado de la marca | D-04, `zona.py` |
 | Giro mínimo del móvil para saber el sentido | 20° | D-04, `zona.py` |
 | Punto del pase objetivo (`L`) | 20 m | D-08 |
 | Zona objetivo del pase | 15-20 m | D-09 |
@@ -222,9 +229,18 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   vídeos, de la misma pista. (#7)
 - ¿Hay un sesgo común a todas las calles? En el vídeo a 4K, los tres tramos de 10 m anotados a mano salen
   entre 0,07 y 0,13 m cortos. En el otro no hay distancias anotadas. (#7)
+- ¿Por qué fallan las distancias en los vídeos 3 y 4? Los tramos de 20 m salen largos y los de 10 m,
+  cortos. No lo arregla ninguno de estos cambios, probados por separado o combinados: partir de una sola
+  curva, corregir el giro exagerado por el brazo, añadir el desplazamiento de quien graba y dar menos
+  peso a las marcas lejanas. En esas marcas, un píxel vertical son de 9 a 15 cm de pista. (#61)
+- ¿Es real el tramo de curva cerrado de los vídeos 3 y 4? Las líneas encajan mejor con él, pero en los
+  vídeos 1 y 2 sale una sola curva de unos 34 m. (#61)
+- ¿Se puede medir desde lejos y a ras de pista? En el vídeo 5 el bordillo está a unos 10 m. En una escena
+  sintética así, con solo las líneas, 30 m salen entre 27 y 29; con el bordillo a 4 m, salen 30,0. (#61)
 - ¿Se puede bajar de 2-4 minutos por vídeo? Lo más lento es emparejar el fondo y repetir ajustes.
 - ¿Cuánto falsea las medidas que quien graba se desplace despacio? En un vídeo sintético, moverse 1 m
-  en 4 s no se detecta y da 0,6° de error en el giro. (#54)
+  en 4 s no se detecta y da 0,6° de error en el giro. En el vídeo 3, un mismo punto de la pista cambia
+  23 cm a lo ancho entre el principio y la mitad del vídeo. (#54, #61)
 - ¿Qué objeto es la marca de salida en cada vídeo, y a cuántos pies estaba? (#7, #24)
 - ¿Aguanta el seguimiento cuando los atletas se tapan en el pase? (#22)
 
@@ -252,3 +268,6 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - **2026-12-24** — La revisión de #54 encuentra que unas marcas antiguas podían invertir la zona sin
   avisar, y que una calle mal pintada salía junto a un error bajo. Ahora no hay medida si el giro del
   móvil contradice a las marcas, y cada calle se comprueba por separado (D-04).
+- **2026-12-24** — Tres vídeos nuevos (#61). Las rayas del seto dejan de contar como marcas de zona
+  (D-04). El error de los vídeos 3 y 4 no baja con eso y la causa sigue abierta. En el 5, lo más
+  probable es que la pista quede demasiado lejos para medir con las líneas, pero falta confirmarlo.

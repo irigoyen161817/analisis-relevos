@@ -46,6 +46,10 @@ FOTOS_POR_MARCA = 3
 VUELTAS = 4
 CALLES_DE_PRUEBA = 4
 CALLES_DE_MAS = 2
+# Cuánto puede cambiar el color del suelo (a y b de Lab) entre una calle y otra de la pista, y
+# metros a cada lado de la marca en los que se mira.
+CAMBIO_DE_SUELO = 8.0
+TRAMO_DE_SUELO = 1.5
 
 A_CENTRO, A_FIN = 20.0, 10.0
 CALLES_MINIMAS = 3
@@ -213,6 +217,8 @@ class Ortofoto:
     u0: float
     v0: float
     calles: int
+    distinguidas: int
+    """Calles con las líneas claras; las demás pueden caer fuera de la pista."""
 
     def columnas(self, u: float) -> int:
         return int(round((u - self.u0) / DETALLE))
@@ -297,7 +303,7 @@ def crear_ortofoto(fotos: Fotos, pista: PistaMedida) -> Ortofoto:
         pila[~np.array([dentro[:, tramo] for _, dentro in utiles])] = np.nan
         visto = vista[:, tramo]
         imagen[:, tramo][visto] = np.nanmedian(pila[:, visto], axis=0)
-    return Ortofoto(imagen, vista, float(us[0]), float(vs[0]), calles)
+    return Ortofoto(imagen, vista, float(us[0]), float(vs[0]), calles, pista.calles)
 
 
 def _perfil(franja: np.ndarray) -> np.ndarray:
@@ -309,6 +315,27 @@ def _perfil(franja: np.ndarray) -> np.ndarray:
     contraste = np.where(luz > -4, np.maximum(luz, 0) + np.hypot(a, b), 0)
     contraste = cv2.blur(contraste, (3, 5))
     return np.percentile(contraste, 25, axis=0)
+
+
+def _tono_del_suelo(orto: Ortofoto, calle: int, u: float) -> np.ndarray | None:
+    """Color del suelo de una calle cerca de u, sin la luz, que cambia con las sombras."""
+    desde, hasta = orto.columnas(u - TRAMO_DE_SUELO), orto.columnas(u + TRAMO_DE_SUELO)
+    zona = orto.franja(calle), slice(max(desde, 0), max(hasta, 0))
+    visto = orto.vista[zona]
+    if not visto.any():
+        return None
+    lab = cv2.cvtColor(orto.imagen[zona].astype(np.float32) / 255, cv2.COLOR_BGR2Lab)
+    return np.median(lab[visto][:, 1:], axis=0)
+
+
+def _en_la_pista(orto: Ortofoto, marca: Marca) -> bool:
+    """Si el suelo de la marca es como el de alguna calle que se distingue bien."""
+    if marca.calle < orto.distinguidas:
+        return True
+    suelo = _tono_del_suelo(orto, marca.calle, marca.u)
+    tonos = [_tono_del_suelo(orto, calle, marca.u) for calle in range(orto.distinguidas)]
+    cambios = [np.linalg.norm(suelo - tono) for tono in tonos if tono is not None]
+    return bool(cambios) and min(cambios) < CAMBIO_DE_SUELO
 
 
 def buscar_marcas(orto: Ortofoto) -> list[Marca]:
@@ -337,7 +364,7 @@ def buscar_marcas(orto: Ortofoto) -> list[Marca]:
                 continue
             centro = np.interp(limites / 2, np.arange(len(columnas)), columnas)
             marcas.append(Marca(calle, float(orto.u0 + centro * DETALLE), float(alturas[n])))
-    return marcas
+    return [m for m in marcas if _en_la_pista(orto, m)]
 
 
 def localizar_marcas(
