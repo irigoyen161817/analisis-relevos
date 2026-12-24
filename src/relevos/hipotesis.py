@@ -9,11 +9,10 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 
-from relevos.conocidas import PistaConocida
+from relevos.conocidas import AMARILLO, BLANCO, PistaConocida
 from relevos.zona import FUERZA_ZONA, Marca, Ortofoto
 
 POSTAS = (1, 2, 3)
-AMARILLO, BLANCO = "amarillo", "blanco"
 # Lo que sube la b de Lab de la raya respecto a los lados, de más sobre una raya blanca.
 SUBE_AMARILLO, SUBE_BLANCO = 5.0, 2.0
 # Luminosidad de la pintura blanca nueva, para saber cuánto tapa la raya.
@@ -24,6 +23,9 @@ OSCURECE = -4.0
 TOLERANCIA, TOLERANCIA_INICIAL = 0.35, 0.6
 # Dos marcas casan casi siempre con algún sitio.
 MARCAS_MINIMAS = 3
+# Metros a cada lado de la cámara en los que se compara la forma de la pista, y los que pueden
+# cambiar de curva a recta.
+ALCANCE_FORMA, CAMBIO_DE_FORMA = 15.0, 10.0
 
 
 @dataclass(frozen=True)
@@ -133,13 +135,25 @@ def casar(
     )
 
 
+def _misma_forma(plano: PistaConocida, s: float, otra: float) -> bool:
+    """Si alrededor de los dos sitios la pista es curva y recta en los mismos tramos."""
+    alrededor = np.arange(-ALCANCE_FORMA, ALCANCE_FORMA, 0.5)
+    distintos = plano.en_curva(s + alrededor) != plano.en_curva(otra + alrededor)
+    return bool(distintos.sum() * 0.5 <= CAMBIO_DE_FORMA)
+
+
 def ordenar_hipotesis(
-    marcas: list[MarcaVista], plano: PistaConocida, lineas: tuple[int, int]
+    marcas: list[MarcaVista],
+    plano: PistaConocida,
+    lineas: tuple[int, int],
+    s: float | None = None,
 ) -> list[Hipotesis]:
     """Postas y cuentas de calles que explican las marcas, de la que explica más a la que menos.
 
     `lineas` son la primera y la última que se ven, con la cuenta del encaje: todas tienen que caber
-    en el plano. No cuentan las marcas de calles sin línea a los dos lados.
+    en el plano. No cuentan las marcas de calles sin línea a los dos lados. `s` es dónde está la
+    cámara según el encaje: se descarta lo que la lleve de una curva a una recta o al revés. Si dos
+    explican lo mismo, va antes la que menos cambia la cuenta, que ya es la que mejor encaja.
     """
     desde, hasta = lineas
     dentro = [m for m in marcas if desde < m.calle <= hasta]
@@ -149,4 +163,6 @@ def ordenar_hipotesis(
         for posta in POSTAS
     ]
     hipotesis = [h for h in hipotesis if len(h.pares) >= MARCAS_MINIMAS]
-    return sorted(hipotesis, key=lambda h: -h.peso)
+    if s is not None:
+        hipotesis = [h for h in hipotesis if _misma_forma(plano, s, s - h.desplazamiento)]
+    return sorted(hipotesis, key=lambda h: (-round(h.peso, 6), abs(h.corre)))

@@ -225,7 +225,8 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   [diseño](superpowers/specs/2026-12-24-pista-conocida-design.md) está aprobado. Ya se leen los planos
   (#67) y se encuentran la cámara, la posta y la calle (#68), pero `relevos pista` todavía no los usa.
 - **Cuenta de calles**: las líneas que se ven tienen que caber en el plano. Entre las cuentas posibles, primero
-  gana la que mejor explica las líneas y después, la que explica más marcas.
+  gana la que mejor explica las líneas y después, la que explica más marcas. No valen las que llevan la cámara de
+  una curva a una recta: las líneas ya dicen en cuál está.
 - **Lado**: en plena recta, grabar desde dentro o desde fuera explica igual las líneas. Lo deciden las marcas.
 - **Motivo**: los vídeos se graban siempre en la misma pista. Al ajustar la forma y la cámara a la vez, los
   errores de la cámara se convertían en rectas y curvas que no existen.
@@ -292,6 +293,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 - ¿Aguanta el seguimiento cuando los atletas se tapan en el pase? (#22)
 - ¿Cuánto mide de verdad la pista conocida? La ortofoto da 36,1 m de radio y rectas de 85,5 m; un plano de
   2024, 36,50 y 84,4 m. Se decide midiendo entre los bordes interiores de las dos rectas: 72,2 o 73,0 m. (#61)
+- ¿Se confunden los colores con el sol bajo? Una raya blanca con luz muy cálida puede salir amarilla. La
+  referencia podría ser la línea de calle, que es blanca y sale en la misma imagen. (#69)
 - ¿Por qué no encaja el plano en los vídeos 2 y 5? Son los grabados desde más lejos. En el 2 se cuenta una calle
   de menos y en el 5 la cámara no se ajusta bien. (#61)
 
@@ -341,4 +344,5 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   pueden quedarse sin medida. El usuario decide cerrar la #61 y seguir con el plano de la pista (#67).
 - **2026-12-24** — Con el plano se encuentra la cámara sin ayuda (#68): en cinco tomas sintéticas, las distancias
   fallan 0,02 m como mucho. En el vídeo 1 sale la misma cámara que en la prueba previa, sin usar aún las marcas.
-  En una pista azul, una raya blanca nítida salía amarilla: ahora se descuenta cuánto aclara.
+  En una pista azul, una raya blanca nítida salía amarilla: ahora se descuenta cuánto aclara. La revisión
+  encuentra que, con un solo tipo de marca a la vista, podía ir delante una posta que cambiaba la cámara de sitio.

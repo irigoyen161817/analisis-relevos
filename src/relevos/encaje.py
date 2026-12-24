@@ -104,6 +104,8 @@ class Encaje:
     distorsion: float
     brazo: float
     peralte: float
+    fotogramas: np.ndarray
+    """Números de los fotogramas del vídeo, en orden; las dos listas siguientes van a la par."""
     rotaciones: np.ndarray
     """De los ejes locales a la cámara, una por fotograma."""
     movimientos: np.ndarray
@@ -117,8 +119,16 @@ class Encaje:
         return self.brazo * _unitarios(self.rotaciones[:, 2, :2]) + self.movimientos
 
     def a_calles(self, fotograma, px: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """(s, v) del suelo que se ve en cada píxel; NaN donde no se ve."""
-        fotograma = np.broadcast_to(fotograma, len(px))
+        """(s, v) del suelo que se ve en cada píxel; NaN donde no se ve.
+
+        `fotograma` es su número en el vídeo, uno para todos o uno por píxel. Los píxeles son de la
+        imagen a 1280 de ancho.
+        """
+        numeros = np.broadcast_to(fotograma, len(px))
+        ajenos = np.setdiff1d(numeros, self.fotogramas)
+        if len(ajenos):
+            raise ValueError(f"El encaje no tiene la cámara del fotograma {ajenos[0]}.")
+        fotograma = np.searchsorted(self.fotogramas, numeros)
         x = _incognitas(self, 1.0)
         rayos = _rayos(px, self.rotaciones[fotograma], x, 1.0, self.centro)
         xy, baja = _al_suelo(
@@ -567,11 +577,10 @@ class _Arranque:
 
 
 def _en_curva(encaje: Encaje) -> bool:
-    plano = encaje.plano
-    return encaje.s % (plano.vuelta / 2) < np.pi * plano.radio
+    return bool(encaje.plano.en_curva(encaje.s))
 
 
-def _arranques(plano, rotaciones, focal, encontradas) -> list[_Arranque]:
+def _arranques(plano, fotogramas, rotaciones, focal, encontradas) -> list[_Arranque]:
     curva = np.pi * plano.radio
     en_curva = [parte * curva for parte in EN_CURVA]
     en_recta = [en_curva[1], *(curva + parte * plano.recta for parte in EN_RECTA)]
@@ -596,6 +605,7 @@ def _arranques(plano, rotaciones, focal, encontradas) -> list[_Arranque]:
                             distorsion=0.0,
                             brazo=BRAZO_TIPICO,
                             peralte=PERALTE_TIPICO,
+                            fotogramas=fotogramas,
                             rotaciones=orientadas,
                             movimientos=np.zeros((len(rotaciones), 2)),
                             acierto=0.0,
@@ -679,7 +689,7 @@ def encajar(
         reunir(giro, puntos, parejas, tamano, rotaciones @ rotacion_mirando(*x[:3]))
         for _, x, _ in encontradas
     ]
-    arranques = _arranques(plano, rotaciones, datos[0].focal, encontradas)
+    arranques = _arranques(plano, datos[0].fotogramas, rotaciones, datos[0].focal, encontradas)
 
     def repartir(funcion, lista, mapa):
         return list(mapa(funcion, lista, [datos[a.semilla] for a in lista]))

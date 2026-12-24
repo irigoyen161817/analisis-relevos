@@ -176,3 +176,18 @@ def test_encuentra_la_carpeta_con_una_ruta_relativa(tmp_path, monkeypatch):
 
 def test_sin_carpeta_no_hay_planos(tmp_path):
     assert buscar_planos(tmp_path / "v.mp4") == ([], [])
+
+
+def test_los_colores_admiten_mayusculas(tmp_path):
+    colores = {"inicio": "Amarillo", "centro": "BLANCO ", "fin": "amarillo"}
+    assert leer_plano(guardar(tmp_path, colores=colores)).colores == (
+        "amarillo",
+        "blanco",
+        "amarillo",
+    )
+
+
+def test_un_color_que_no_se_reconoce_no_vale(tmp_path):
+    colores = {"inicio": "verde", "centro": "blanco", "fin": "amarillo"}
+    with pytest.raises(ErrorPlano, match="amarillo.*blanco"):
+        leer_plano(guardar(tmp_path, colores=colores))

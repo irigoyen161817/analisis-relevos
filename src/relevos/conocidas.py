@@ -22,6 +22,8 @@ VUELTA_OFICIAL, RELEVO = 400.0, 100.0
 LIMITES = (-20.0, 0.0, 10.0)
 ALCANCE_FORMA = 100.0
 NUMERO_MAXIMO = 1e6
+# Los que se saben reconocer en una marca.
+AMARILLO, BLANCO = "amarillo", "blanco"
 
 
 class ErrorPlano(Exception):
@@ -56,6 +58,9 @@ class PistaConocida:
         tramo = int(np.searchsorted(inicio, metros, side="right")) - 1
         escala = a / de if tramo % 2 == 0 else 1.0
         return float(self._cortes(a)[tramo] + (metros - inicio[tramo]) * escala)
+
+    def en_curva(self, s) -> np.ndarray:
+        return np.mod(s, self.vuelta / 2) < math.pi * self.radio
 
     def separacion(self, xy) -> np.ndarray:
         """Solo la v de `a_calles`, que cuesta bastante menos."""
@@ -157,7 +162,10 @@ def _colores(datos: dict) -> tuple[str, str, str] | None:
     claves = ("inicio", "centro", "fin")
     if not isinstance(colores, dict) or not all(isinstance(colores.get(c), str) for c in claves):
         raise ValueError("«colores» tiene que llevar «inicio», «centro» y «fin»")
-    return tuple(colores[c] for c in claves)
+    leidos = tuple(colores[c].strip().lower() for c in claves)
+    if not set(leidos) <= {AMARILLO, BLANCO}:
+        raise ValueError(f"los «colores» solo pueden ser «{AMARILLO}» o «{BLANCO}»")
+    return leidos
 
 
 def leer_plano(ruta: Path) -> PistaConocida:

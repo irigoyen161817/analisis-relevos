@@ -99,6 +99,27 @@ def test_las_marcas_casan_aunque_la_zona_cruce_el_origen():
     assert mejor.posta == 1 and len(mejor.pares) == 24
 
 
+@pytest.mark.parametrize(
+    ("posta", "limite", "lineas"), [(2, 0, (2, 6)), (2, 0, (2, 7)), (1, 2, (2, 6))]
+)
+def test_con_un_solo_tipo_de_marca_decide_el_encaje(posta, limite, lineas):
+    # Otras postas explican las mismas marcas, pero llevando la cámara de la recta a la curva.
+    marcas = marcas_de(posta, limites=[limite])
+    s = CON_COLORES.marca(4, posta, limite)
+    hipotesis = ordenar_hipotesis(marcas, CON_COLORES, lineas, s)
+    assert (hipotesis[0].posta, hipotesis[0].corre) == (posta, 0)
+
+
+@pytest.mark.parametrize("media_vuelta", [0, 1])
+def test_la_posicion_en_la_curva_no_se_da_por_segura(media_vuelta):
+    # El encaje puede dejar la cámara en cualquier punto de la curva, y en la de enfrente.
+    corridas = -70.0 + media_vuelta * PLANO.vuelta / 2
+    marcas = marcas_de(1, corridas=corridas)
+    s = (95.0 + corridas) % PLANO.vuelta
+    mejor = ordenar_hipotesis(marcas, PLANO, (0, 8), s)[0]
+    assert mejor.posta == 1 and len(mejor.pares) == 24
+
+
 @pytest.mark.parametrize("marcas", [[], marcas_de(1, calles=[4], limites=[0, 1])])
 def test_sin_marcas_suficientes_no_hay_hipotesis(marcas):
     assert ordenar_hipotesis(marcas, PLANO, (0, 8)) == []

@@ -39,7 +39,7 @@ def error_a_lo_largo(encaje, toma):
     assert len(sirven) >= 12
     sirven = sirven[np.linspace(0, len(sirven) - 1, 12).astype(int)]
     px = vistas[k[sirven], sirven] * 1280 / toma.tamano[0]
-    medido, _ = encaje.a_calles(k[sirven], px)
+    medido, _ = encaje.a_calles(np.array(sorted(toma.puntos))[k[sirven]], px)
     fallo = medido - s[sirven]
     media = PLANO.vuelta / 2
     fallo = (fallo - fallo[0] + media) % PLANO.vuelta - media
@@ -65,6 +65,7 @@ def ajustar_desde_cerca(toma, s, v):
         distorsion=0.0,
         brazo=0.4,
         peralte=0.007,
+        fotogramas=np.array(fotogramas),
         rotaciones=rotaciones,
         movimientos=np.zeros((len(fotogramas), 2)),
         acierto=0.0,
@@ -165,6 +166,8 @@ def test_sin_puntos_no_hay_encaje():
 def test_las_lineas_vistas_siguen_la_cuenta_del_encaje():
     toma = toma_plano(PLANO, 100.0, -5.0)
     encaje = ajustar_desde_cerca(toma, 100.0, -5.0)
+    with pytest.raises(ValueError, match="fotograma 1"):
+        encaje.a_calles(1, np.array([[640.0, 600.0]]))
     datos = reunir(toma.giro, toma.puntos, toma.parejas, toma.tamano, encaje.rotaciones)
     desde, hasta = lineas_vistas(encaje, datos)
     assert desde == 0 and 6 <= hasta <= 8
