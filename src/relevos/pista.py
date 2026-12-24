@@ -5,10 +5,11 @@ una sola imagen panorámica y se ajusta una única pista. La escala sale del anc
 repetir el ajuste, también de las marcas de la zona.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation
 
 from relevos.camara import GiroCamara
 from relevos.geometria import (
@@ -49,6 +50,16 @@ BRAZO_TIPICO, BRAZO_DUDA = 0.4, 0.2
 PERALTE_TIPICO, PERALTE_DUDA = 0.007, 0.003
 # El móvil también se desplaza al girar, así que el fondo exagera o acorta algo el giro.
 EXCESO_DUDA = 0.03
+# El giro calculado con el fondo se tuerce cerca de 1° a lo largo del vídeo, y quien graba no gira
+# del todo en el sitio. Cada estos radianes girados hay un nudo con su corrección.
+PASO_CORRECCION = np.radians(12)
+# Por nudo: tres giros (radianes) y dos desplazamientos (metros). Lo que puede valer cada uno, lo
+# que puede cambiar de un nudo al siguiente y el tamaño típico de un paso del ajuste.
+CORRECCION_DUDA = np.array([np.radians(1.5)] * 3 + [0.3] * 2)
+CAMBIO_DUDA = np.array([np.radians(0.5)] * 3 + [0.1] * 2)
+CORRECCION_ESCALA = np.array([0.005] * 3 + [0.05] * 2)
+# Con menos peso, la corrección se adapta a las marcas usadas y falla en las demás calles.
+PESO_CORRECCION = 0.13
 # Incógnitas que no dependen del número de tramos.
 FIJAS = 8
 EXCESO = 7
@@ -71,6 +82,8 @@ class PistaMedida:
     calles: int
     """Calles que se distinguen; la 0 empieza en la línea de referencia."""
     incognitas: np.ndarray = field(repr=False)
+    correccion: np.ndarray | None = field(default=None, repr=False)
+    """Giro y desplazamiento que se añaden a la cámara en cada nudo; None si no se ha ajustado."""
 
     def a_pista(self, fotograma: int, px: np.ndarray) -> np.ndarray:
         """(u, v) del punto del suelo que se ve en cada píxel."""
@@ -87,16 +100,26 @@ class _Rayos:
     focal: np.ndarray
     frente: np.ndarray
     """Hacia dónde apuntaba el móvil al ver cada punto."""
+    fotograma: np.ndarray
+    desplazamiento: np.ndarray
+    """Metros que se ha movido quien graba, en los ejes de la pista."""
 
     def __getitem__(self, i) -> "_Rayos":
-        return _Rayos(self.rayo[i], self.plano[i], self.focal[i], self.frente[i])
+        return _Rayos(
+            self.rayo[i],
+            self.plano[i],
+            self.focal[i],
+            self.frente[i],
+            self.fotograma[i],
+            self.desplazamiento[i],
+        )
 
 
 def _juntar(giro, puntos, fotogramas, tamano) -> _Rayos:
     centro = np.array(tamano) / 2
     escala = 1280 / tamano[0]
     rayos, planos, frentes = [np.zeros((0, 3))], [np.zeros((0, 3))], [np.zeros((0, 3))]
-    focales = [np.zeros(0)]
+    focales, numeros = [np.zeros(0)], [np.zeros(0, int)]
     for i in fotogramas:
         p = puntos[i]
         if len(p.px) == 0:
@@ -109,7 +132,9 @@ def _juntar(giro, puntos, fotogramas, tamano) -> _Rayos:
         planos.append(normal / np.linalg.norm(normal, axis=1, keepdims=True))
         focales.append(np.full(len(p.px), giro.focales[i] * escala))
         frentes.append(np.tile(giro.rotaciones[i][2], (len(p.px), 1)))
-    return _Rayos(*(np.concatenate(x) for x in (rayos, planos, focales, frentes)))
+        numeros.append(np.full(len(p.px), i))
+    juntos = [np.concatenate(x) for x in (rayos, planos, focales, frentes, numeros)]
+    return _Rayos(*juntos, np.zeros((len(juntos[0]), 2)))
 
 
 def _repartir(rayos: _Rayos, maximo: int) -> _Rayos:
@@ -210,7 +235,31 @@ def _corregir_giro(rayos: _Rayos, rotacion, exceso) -> _Rayos:
         x, y, z = (vectores @ rotacion).T
         return np.column_stack([c * x + s * y, c * y - s * x, z]) @ rotacion.T
 
-    return _Rayos(girar(rayos.rayo), girar(rayos.plano), rayos.focal, girar(rayos.frente))
+    return replace(
+        rayos, rayo=girar(rayos.rayo), plano=girar(rayos.plano), frente=girar(rayos.frente)
+    )
+
+
+def _reparto_nudos(giro: GiroCamara) -> np.ndarray:
+    """Peso de cada nudo de la corrección en cada fotograma, según lo que ha girado el móvil."""
+    frentes = giro.rotaciones[:, 2]
+    rumbos = np.unwrap(np.arctan2(frentes[:, 0], frentes[:, 2]))
+    recorrido = np.append(0.0, np.cumsum(abs(np.diff(rumbos))))
+    tramos = max(1, int(np.ceil(recorrido[-1] / PASO_CORRECCION)))
+    nudos = np.linspace(0, max(recorrido[-1], 1e-6), tramos + 1)
+    return np.column_stack([np.interp(recorrido, nudos, fila) for fila in np.eye(len(nudos))])
+
+
+def _corregir_camara(rayos: _Rayos, correccion: np.ndarray) -> _Rayos:
+    """Rayos con el giro y el desplazamiento que faltaban; una fila de `correccion` por rayo."""
+    giro = Rotation.from_rotvec(correccion[:, :3])
+    return replace(
+        rayos,
+        rayo=giro.apply(rayos.rayo),
+        plano=giro.apply(rayos.plano),
+        frente=giro.apply(rayos.frente),
+        desplazamiento=correccion[:, 3:],
+    )
 
 
 def _posicion(rotacion, brazo, frente):
@@ -223,7 +272,7 @@ def _en_pista(x, curvas, rayos: _Rayos):
     """(u, v) de cada punto, si mira al suelo, y el rayo en ejes de la pista."""
     rotacion, altura, forma = _desarmar(x, curvas)
     llano, baja = _suelo_unidad(rotacion, rayos)
-    posicion = _posicion(rotacion, x[5], rayos.frente)
+    posicion = _posicion(rotacion, x[5], rayos.frente) + rayos.desplazamiento
     uv = cortar_pista(forma, llano * altura, altura, posicion)
     return uv[:, 0], uv[:, 1], baja, llano, forma
 
@@ -503,17 +552,22 @@ class Observacion:
 DISTANCIAS = {(0, 1): 20.0, (1, 2): 10.0, (0, 2): 30.0}
 
 
-def _medir(giro, x, curvas, tamano) -> tuple[FormaPista, list[Camara]]:
-    """Forma de la pista y cámara de cada fotograma a partir de las incógnitas."""
+def _medir(giro, x, curvas, tamano, correccion=None) -> tuple[FormaPista, list[Camara]]:
+    """Forma de la pista y cámara de cada fotograma; `correccion` lleva una fila por fotograma."""
     rotacion, altura, forma = _desarmar(x, curvas)
     centro = (tamano[0] / 2, tamano[1] / 2)
     camaras = []
-    for r, focal in zip(giro.rotaciones, giro.focales, strict=True):
-        camara = r @ rotacion
+    if correccion is None:
+        correccion = np.zeros((len(giro.rotaciones), 5))
+    giros = Rotation.from_rotvec(correccion[:, :3]).as_matrix()
+    for r, focal, extra, movido in zip(
+        giro.rotaciones, giro.focales, giros, correccion[:, 3:], strict=True
+    ):
+        camara = r @ extra.T @ rotacion
         angulo = x[EXCESO] * np.arctan2(camara[2, 0], camara[2, 1])
         c, s = np.cos(angulo), np.sin(angulo)
         camara = camara @ np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
-        posicion = _posicion(np.eye(3), x[5], camara[2])
+        posicion = _posicion(np.eye(3), x[5], camara[2]) + movido
         camaras.append(Camara(altura, camara, float(focal), centro, tuple(posicion)))
     return forma, camaras
 
@@ -611,13 +665,18 @@ def _rayos_de_marcas(giro, observaciones, tamano) -> _Rayos:
     plano = (np.array([o.px for o in observaciones]) - centro) / giro.focales[f, None]
     rayo = np.einsum("ni,nij->nj", np.column_stack([plano, np.ones(len(f))]), giro.rotaciones[f])
     rayo /= np.linalg.norm(rayo, axis=1, keepdims=True)
-    return _Rayos(rayo, rayo, giro.focales[f], giro.rotaciones[f][:, 2])
+    frente = giro.rotaciones[f][:, 2]
+    return _Rayos(rayo, rayo, giro.focales[f], frente, np.array(f), np.zeros((len(f), 2)))
 
 
-def _errores_de_marcas(x, curvas, rayos: _Rayos, observaciones) -> np.ndarray:
-    """Metros que fallan las distancias reglamentarias y la posición entre fotogramas."""
+def _marcas_en_pista(x, curvas, rayos: _Rayos) -> tuple[FormaPista, np.ndarray]:
+    """Forma de la pista y u de cada marca vista."""
     rotacion, _, forma = _desarmar(x, curvas)
-    u = _en_pista(x, curvas, _corregir_giro(rayos, rotacion, x[EXCESO]))[0]
+    return forma, _en_pista(x, curvas, _corregir_giro(rayos, rotacion, x[EXCESO]))[0]
+
+
+def _errores_de_marcas(forma: FormaPista, u: np.ndarray, observaciones) -> np.ndarray:
+    """Metros que fallan las distancias reglamentarias y la posición entre fotogramas."""
     grupos: dict[tuple[int, int], list[int]] = {}
     for n, o in enumerate(observaciones):
         grupos.setdefault((o.calle, o.limite), []).append(n)
@@ -639,71 +698,171 @@ def ajustar_con_marcas(
     tamano: tuple[int, int],
     observaciones: list[Observacion],
 ) -> PistaMedida:
-    """Repite el ajuste haciendo que las marcas de zona queden a 20 y 10 m."""
+    """Repite el ajuste haciendo que las marcas de zona queden a 20 y 10 m.
+
+    Aquí se corrige también la cámara de cada fotograma: con solo las líneas no se distingue
+    una cámara torcida de una pista con otra forma.
+    """
     uso, reserva = _separar_reserva(giro, puntos)
     todos = _repartir(_juntar(giro, puntos, uso, tamano), PUNTOS_AJUSTE)
     marcas = _rayos_de_marcas(giro, observaciones, tamano)
+    reparto = _reparto_nudos(giro)
     x, curvas = pista.incognitas.copy(), len(pista.forma.curvaturas)
+    correccion = np.zeros((reparto.shape[1], 5))
+    if pista.correccion is not None:
+        correccion = pista.correccion.copy()
     curvatura_inicial = np.array(pista.forma.curvaturas)
     escala = np.array(
         [0.02, 0.01, 0.01, 0.05, 0.1, 0.1, 0.002, 0.01] + [0.002] * curvas + [2.0] * (curvas - 1)
     )
     libres = np.ones(len(x), bool)
     libres[FIJAS : FIJAS + curvas] = x[FIJAS : FIJAS + curvas] != 0
+    escalas = np.append(escala[libres], np.tile(CORRECCION_ESCALA, len(correccion)))
     for _ in range(4):
-        v, huella, vale = _separaciones(x, curvas, todos)
+        corregidos = _corregir_camara(todos, reparto[todos.fotograma] @ correccion)
+        v, huella, vale = _separaciones(x, curvas, corregidos)
         numero = np.round(v / ANCHO_CALLE)
-        usar = vale & _paralelos(x, curvas, todos) & (ANCHO_CALLE / huella > PIXELES_ENTRE_LINEAS)
+        usar = vale & _paralelos(x, curvas, corregidos)
+        usar &= ANCHO_CALLE / huella > PIXELES_ENTRE_LINEAS
         usar &= (numero >= 0) & (numero <= pista.calles)
         # Cada punto se queda con su línea: al cambiar la escala, la más cercana puede ser otra.
         lineas = _repartir(todos[usar], PUNTOS_BUSQUEDA)
-        objetivo = np.round(_separaciones(x, curvas, lineas)[0] / ANCHO_CALLE) * ANCHO_CALLE
-        n_marcas = len(_errores_de_marcas(x, curvas, marcas, observaciones))
-        peso = np.sqrt(PESO_MARCAS * len(lineas.rayo) / n_marcas)
-        peso_previo = np.sqrt(PESO_PREVIO * len(lineas.rayo))
-
-        def residuos(
-            y,
-            base=x,
-            lineas=lineas,
-            objetivo=objetivo,
-            peso=peso,
-            n=n_marcas,
-            peso_previo=peso_previo,
-        ):
-            completo = base.copy()
-            completo[libres] = y
-            if np.any(np.diff(completo[FIJAS + curvas :]) < 1.0) or completo[3] < 0.3:
-                return np.full(len(lineas.rayo) + n + 4 + curvas, 1e3)
-            v, huella, _ = _separaciones(completo, curvas, lineas)
-            e = (v - objetivo) / np.hypot(huella * ERROR_PIXELES, ERROR_PULSO) / 1.5
-            m = _errores_de_marcas(completo, curvas, marcas, observaciones) / ERROR_MARCA
-            previo = [
-                completo[2] / ALABEO_TIPICO,
-                (completo[5] - BRAZO_TIPICO) / BRAZO_DUDA,
-                (completo[6] - PERALTE_TIPICO) / PERALTE_DUDA,
-                completo[EXCESO] / EXCESO_DUDA,
-            ]
-            previo += list((completo[FIJAS : FIJAS + curvas] - curvatura_inicial) / CURVATURA_DUDA)
-            previo = peso_previo * np.array(previo)
-            # Una marca mal reconocida no puede arrastrar a las demás.
-            m = np.sign(m) * np.sqrt(2 * (np.sqrt(1 + m**2) - 1))
-            return np.concatenate([e / np.sqrt(1 + e**2), peso * m, previo])
-
-        s = least_squares(
-            residuos, x[libres], x_scale=escala[libres], max_nfev=25, ftol=1e-4, xtol=1e-5
+        corregidas = _corregir_camara(lineas, reparto[lineas.fotograma] @ correccion)
+        objetivo = np.round(_separaciones(x, curvas, corregidas)[0] / ANCHO_CALLE) * ANCHO_CALLE
+        ajuste = _AjusteConMarcas(
+            x, libres, curvatura_inicial, reparto, lineas, objetivo, marcas, observaciones
         )
-        cambio = np.max(abs(s.x - x[libres]) / escala[libres])
-        x[libres] = s.x
-        if cambio < 0.1:
+        inicio = np.append(x[libres], correccion)
+        s = least_squares(
+            ajuste.residuos,
+            inicio,
+            jac=ajuste.derivadas,
+            x_scale=escalas,
+            max_nfev=25,
+            ftol=1e-4,
+            xtol=1e-5,
+        )
+        x, correccion = ajuste.separar(s.x)
+        if np.max(abs(s.x - inicio) / escalas) < 0.1:
             break
     # Un tramo corto entre curva y recta puede quedar muy abierto: aquí solo se descarta una
     # curva demasiado cerrada.
     if not _posible(x, curvas, menor=15.0, mayor=np.inf):
         raise ErrorPista("Las marcas de la zona no encajan con las líneas de calle.")
-    residuo = _residuo_en(_juntar(giro, puntos, reserva, tamano), x, curvas, pista.calles)
-    forma, camaras = _medir(giro, x, curvas, tamano)
-    return PistaMedida(forma, camaras, giro.fiable, residuo, pista.calles, x)
+    apartados = _juntar(giro, puntos, reserva, tamano)
+    apartados = _corregir_camara(apartados, reparto[apartados.fotograma] @ correccion)
+    residuo = _residuo_en(apartados, x, curvas, pista.calles)
+    forma, camaras = _medir(giro, x, curvas, tamano, reparto @ correccion)
+    return PistaMedida(forma, camaras, giro.fiable, residuo, pista.calles, x, correccion)
+
+
+@dataclass
+class _AjusteConMarcas:
+    """Lo que falla una pista con las líneas y las marcas, y cómo cambia con cada incógnita.
+
+    Las incógnitas son las libres de la pista y, detrás, la corrección de cada nudo.
+    """
+
+    base: np.ndarray
+    libres: np.ndarray
+    curvatura_inicial: np.ndarray
+    reparto: np.ndarray
+    lineas: _Rayos
+    objetivo: np.ndarray
+    marcas: _Rayos
+    observaciones: list[Observacion]
+
+    def __post_init__(self):
+        self.curvas = len(self.curvatura_inicial)
+        self.en_lineas = self.reparto[self.lineas.fotograma]
+        self.en_marcas = self.reparto[self.marcas.fotograma]
+        n = len(self.lineas.rayo)
+        n_marcas = len(self._de_marcas(*_marcas_en_pista(self.base, self.curvas, self.marcas)))
+        self.peso_marcas = np.sqrt(PESO_MARCAS * n / n_marcas)
+        self.peso_previo = np.sqrt(PESO_PREVIO * n)
+        self.peso_correccion = np.sqrt(PESO_CORRECCION * n)
+
+    def separar(self, y) -> tuple[np.ndarray, np.ndarray]:
+        x = self.base.copy()
+        sueltas = np.count_nonzero(self.libres)
+        x[self.libres] = y[:sueltas]
+        return x, y[sueltas:].reshape(-1, 5)
+
+    def _de_lineas(self, x, por_punto) -> np.ndarray:
+        rayos = _corregir_camara(self.lineas, por_punto)
+        v, huella, _ = _separaciones(x, self.curvas, rayos)
+        e = (v - self.objetivo) / np.hypot(huella * ERROR_PIXELES, ERROR_PULSO) / 1.5
+        return e / np.sqrt(1 + e**2)
+
+    def _ver_marcas(self, x, por_marca) -> tuple[FormaPista, np.ndarray]:
+        return _marcas_en_pista(x, self.curvas, _corregir_camara(self.marcas, por_marca))
+
+    def _de_marcas(self, forma, u) -> np.ndarray:
+        m = _errores_de_marcas(forma, u, self.observaciones) / ERROR_MARCA
+        # Una marca mal reconocida no puede arrastrar a las demás.
+        return np.sign(m) * np.sqrt(2 * (np.sqrt(1 + m**2) - 1))
+
+    def _de_previo(self, x, correccion) -> np.ndarray:
+        curvaturas = x[FIJAS : FIJAS + self.curvas]
+        previo = [
+            x[2] / ALABEO_TIPICO,
+            (x[5] - BRAZO_TIPICO) / BRAZO_DUDA,
+            (x[6] - PERALTE_TIPICO) / PERALTE_DUDA,
+            x[EXCESO] / EXCESO_DUDA,
+            *((curvaturas - self.curvatura_inicial) / CURVATURA_DUDA),
+        ]
+        tamano = correccion / CORRECCION_DUDA / np.sqrt(len(correccion))
+        cambio = np.diff(correccion, axis=0) / CAMBIO_DUDA
+        suave = np.append(tamano, cambio)
+        return np.append(self.peso_previo * np.array(previo), self.peso_correccion * suave)
+
+    def residuos(self, y) -> np.ndarray:
+        x, correccion = self.separar(y)
+        marcas = self._de_marcas(*self._ver_marcas(x, self.en_marcas @ correccion))
+        e = np.concatenate(
+            [
+                self._de_lineas(x, self.en_lineas @ correccion),
+                self.peso_marcas * marcas,
+                self._de_previo(x, correccion),
+            ]
+        )
+        if np.any(np.diff(x[FIJAS + self.curvas :]) < 1.0) or x[3] < 0.3:
+            return np.full(len(e), 1e3)
+        return e
+
+    def derivadas(self, y) -> np.ndarray:
+        """Jacobiano por diferencias, sin proyectar todos los puntos por cada nudo.
+
+        Un punto depende de un nudo solo por el peso que tiene en su fotograma: bastan cinco
+        proyecciones para la corrección, haya los nudos que haya.
+        """
+        x, correccion = self.separar(y)
+        en_lineas, en_marcas = self.en_lineas @ correccion, self.en_marcas @ correccion
+        lineas = self._de_lineas(x, en_lineas)
+        forma, u = self._ver_marcas(x, en_marcas)
+        marcas, previo = self._de_marcas(forma, u), self._de_previo(x, correccion)
+        fin = len(lineas) + len(marcas)
+        sueltas = np.count_nonzero(self.libres)
+        jacobiano = np.empty((fin + len(previo), len(y)))
+        for n in range(len(y)):
+            paso = 1e-6 * max(1.0, abs(y[n]))
+            movido = y.copy()
+            movido[n] += paso
+            x_movida, correccion_movida = self.separar(movido)
+            jacobiano[fin:, n] = (self._de_previo(x_movida, correccion_movida) - previo) / paso
+            if n < sueltas:
+                jacobiano[: len(lineas), n] = (self._de_lineas(x_movida, en_lineas) - lineas) / paso
+                movidas = self._de_marcas(*self._ver_marcas(x_movida, en_marcas))
+                jacobiano[len(lineas) : fin, n] = self.peso_marcas * (movidas - marcas) / paso
+        for n, paso in enumerate(1e-4 * CORRECCION_ESCALA):
+            salto = paso * np.eye(5)[n]
+            cambio = (self._de_lineas(x, en_lineas + salto) - lineas) / paso
+            jacobiano[: len(lineas), sueltas + n :: 5] = cambio[:, None] * self.en_lineas
+            avance = self._ver_marcas(x, en_marcas + salto)[1] - u
+            for nudo, peso in enumerate(self.en_marcas.T):
+                cambio = (self._de_marcas(forma, u + peso * avance) - marcas) / paso
+                jacobiano[len(lineas) : fin, sueltas + 5 * nudo + n] = self.peso_marcas * cambio
+        return jacobiano
 
 
 def errores_de_zona(
@@ -711,11 +870,16 @@ def errores_de_zona(
 ) -> dict[tuple[int, int, int], float]:
     """Metros que falla cada distancia reglamentaria: (calle, límite, límite) -> error."""
     x, curvas = pista.incognitas, len(pista.forma.curvaturas)
+    reparto = _reparto_nudos(giro)
     errores = {}
     for calle in sorted({o.calle for o in observaciones}):
         for a, b in DISTANCIAS:
             par = [o for o in observaciones if o.calle == calle and o.limite in (a, b)]
             if {o.limite for o in par} == {a, b}:
                 rayos = _rayos_de_marcas(giro, par, tamano)
-                errores[calle, a, b] = float(_errores_de_marcas(x, curvas, rayos, par)[-1])
+                if pista.correccion is not None:
+                    rayos = _corregir_camara(rayos, reparto[rayos.fotograma] @ pista.correccion)
+                errores[calle, a, b] = float(
+                    _errores_de_marcas(*_marcas_en_pista(x, curvas, rayos), par)[-1]
+                )
     return errores
