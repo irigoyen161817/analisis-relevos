@@ -3,12 +3,13 @@ from dataclasses import replace
 import cv2
 import numpy as np
 import pytest
-from sintetico_plano import FOCAL, toma_plano
+from sintetico_plano import FOCAL, PERALTE, toma_plano
 
 from relevos.conocidas import PistaConocida
 from relevos.encaje import (
     Encaje,
     ajustar,
+    como_pista,
     cuentas_posibles,
     emparejar,
     encajar,
@@ -176,3 +177,29 @@ def test_las_lineas_vistas_siguen_la_cuenta_del_encaje():
     assert cuentas_posibles(corrido, (-2, 6)) == [2]
     assert cuentas_posibles(corrido, (-2, 5)) == [2, 3]
     assert cuentas_posibles(corrido, (-4, 8)) == []
+
+
+@pytest.mark.parametrize(("s", "v"), CASOS)
+def test_como_pista_mide_lo_mismo_que_el_encaje(s, v):
+    toma = toma_plano(PLANO, s, v, distorsion=-0.035, camina=0.3, n=8)
+    fotogramas = np.array(sorted(toma.puntos))
+    camaras = [toma.camaras[i] for i in fotogramas]
+    frentes = np.array([c.rotacion[2, :2] / np.linalg.norm(c.rotacion[2, :2]) for c in camaras])
+    encaje = Encaje(
+        PLANO, 1 if v > 0 else -1, s, v, 1.65, FOCAL, -0.035, 0.3, PERALTE, fotogramas,
+        np.array([c.rotacion for c in camaras]),
+        np.array([c.posicion for c in camaras]) - 0.3 * frentes, 0.9,
+    )  # fmt: skip
+    tiempos = np.arange(len(toma.camaras)) / 60
+    pista = como_pista(encaje, toma.giro, tiempos, toma.tamano, 0.01)
+    assert len(pista.camaras) == len(toma.camaras)
+    # También en los fotogramas que quedan entre dos de los ajustados.
+    for i in (0, 4, 11, len(tiempos) - 1):
+        calles = np.linspace(0.5, 7.5, 12) * ANCHO_CALLE
+        for sitio in (s - 4, s + 6):
+            px = toma.ver(i, sitio, calles)
+            vistos = np.isfinite(px).all(1)
+            xy = pista.forma.a_mundo(pista.a_pista(i, px[vistos]))
+            medido_s, medido_v = encaje.en_el_plano(xy)
+            assert medido_v == pytest.approx(calles[vistos], abs=0.03)
+            assert (medido_s - sitio + 100) % PLANO.vuelta - 100 == pytest.approx(0, abs=0.03)

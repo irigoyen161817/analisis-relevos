@@ -102,15 +102,24 @@ class PistaConocida:
 
     def marca(self, calle: int, posta: int, limite: int) -> float:
         """s del inicio (0), el centro (1) o el fin (2) de una zona; calle y posta desde 1."""
-        radio = self.radio + MEDIDA_PRIMERA
-        if calle > 1:
-            radio = self.radio + (calle - 1) * self.ancho_calle + MEDIDA_RESTO
+        radio = self._radio_de_medida(calle)
         vuelta = 2 * (math.pi * radio + self.recta)
         # La línea central queda a 300, 200 o 100 m de la meta, medidos por la propia calle.
         a_la_meta = VUELTA_OFICIAL - RELEVO * posta
         meta = self._cambiar_radio(self.meta % self.vuelta, self.radio, radio)
         metros = (meta + vuelta - a_la_meta + LIMITES[limite]) % vuelta
         return self._cambiar_radio(metros, radio, self.radio)
+
+    def metros_por_s(self, calle: int, s: float) -> float:
+        """Metros que se corren por una calle por cada metro de `s`: más que 1 en curva."""
+        if not self.en_curva(s):
+            return 1.0
+        return self._radio_de_medida(calle) / self.radio
+
+    def _radio_de_medida(self, calle: int) -> float:
+        if calle == 1:
+            return self.radio + MEDIDA_PRIMERA
+        return self.radio + (calle - 1) * self.ancho_calle + MEDIDA_RESTO
 
     def forma_desde(self, s: float, lado: int, distancia: float = 5.0) -> FormaPista:
         """La pista vista por una cámara situada en `s`, a `distancia` del borde más cercano.

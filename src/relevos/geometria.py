@@ -91,6 +91,11 @@ class FormaPista:
             xy[aqui] = tramo.punto(u[aqui], v[aqui])
         return xy
 
+    def a_mundo_con_altura(self, uv: np.ndarray) -> np.ndarray:
+        """Los tres ejes: cada punto a la altura que le da el peralte."""
+        uv = np.asarray(uv, float)
+        return np.concatenate([self.a_mundo(uv), self.peralte * uv[..., 1:]], axis=-1)
+
     def a_pista(self, xy: np.ndarray) -> np.ndarray:
         xy = np.asarray(xy, float)
         mejor = np.full(xy.shape, np.nan)
@@ -178,12 +183,19 @@ class Camara:
         if self.distorsion < 0:
             # Más allá, r * (1 + distorsion * r²) deja de crecer y no tiene inversa.
             maxima = min(maxima, 2 / 3 / np.sqrt(-3 * self.distorsion))
-        apertura = np.where(apertura < maxima, apertura, np.nan)
+        # La vista cenital proyecta millones de puntos y casi todos caen fuera.
+        dentro = apertura[..., 0] < maxima
+        apertura = apertura[dentro]
         r = apertura
         for _ in range(8):
             fallo = r * (1 + self.distorsion * r**2) - apertura
-            r = r - fallo / (1 + 3 * self.distorsion * r**2)
-        return plano / (1 + self.distorsion * r**2)
+            paso = fallo / (1 + 3 * self.distorsion * r**2)
+            r = r - paso
+            if np.all(abs(paso) < 1e-12):
+                break
+        corregido = np.full(plano.shape, np.nan)
+        corregido[dentro] = plano[dentro] / (1 + self.distorsion * r**2)
+        return corregido
 
     def al_suelo(self, px: np.ndarray) -> np.ndarray:
         """Punto del suelo que se ve en cada píxel; NaN en el horizonte y por encima."""
@@ -197,9 +209,7 @@ class Camara:
 
     def ver(self, forma: FormaPista, uv: np.ndarray) -> np.ndarray:
         """Píxel en el que se ve cada punto (u, v) de la pista."""
-        uv = np.asarray(uv, float)
-        alto = forma.peralte * uv[..., 1:]
-        return self.proyectar(np.concatenate([forma.a_mundo(uv), alto], axis=-1))
+        return self.proyectar(forma.a_mundo_con_altura(uv))
 
     def a_pista(self, forma: FormaPista, px: np.ndarray) -> np.ndarray:
         """Punto (u, v) de la pista que se ve en cada píxel."""

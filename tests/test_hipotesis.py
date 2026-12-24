@@ -2,11 +2,22 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from sintetico_plano import pintar, toma_plano
 
+from relevos import hipotesis as modulo
 from relevos.conocidas import PistaConocida
 from relevos.geometria import ANCHO_CALLE
-from relevos.hipotesis import MarcaVista, casar, color_de_marca, ordenar_hipotesis
-from relevos.zona import DETALLE, Marca, Ortofoto
+from relevos.hipotesis import (
+    MarcaVista,
+    casar,
+    color_de_marca,
+    cumple,
+    errores_por_calle,
+    medir_con_plano,
+    ordenar_hipotesis,
+)
+from relevos.video import InfoVideo
+from relevos.zona import DETALLE, Fotos, Marca, Medida, Ortofoto, PlanoUsado, Toma, Zona
 
 PLANO = PistaConocida("PRUEBA", 36.5, 84.39)
 CON_COLORES = replace(PLANO, colores=("amarillo", "blanco", "amarillo"))
@@ -142,3 +153,110 @@ def test_una_marca_blanca_debil_no_tiene_color():
     imagen[:, 99:102] = (165, 125, 85)
     orto = Ortofoto(imagen, np.ones(imagen.shape[:2], bool), 0.0, 0.0, 2, 2)
     assert color_de_marca(orto, Marca(0, 100 * DETALLE, 4.0)) is None
+
+
+def test_el_error_de_una_calle_no_la_tiene_en_cuenta():
+    # Todas corridas 0,4 m, y la 3 además 0,5 m medidos por su calle, más larga que el borde.
+    marcas = marcas_de(1, calles=[2, 3, 4, 5], limites=[0], corridas=0.4)
+    por_calle = 36.5 / (36.5 + 2 * ANCHO_CALLE + 0.2)
+    marcas[1] = replace(marcas[1], s=marcas[1].s + 0.5 * por_calle)
+    errores = errores_por_calle(casar(marcas, PLANO, 1, 0, tolerancia=0.6), PLANO)
+    assert errores == pytest.approx({2: 0, 3: 0.5, 4: 0, 5: 0}, abs=1e-6)
+
+
+def test_una_marca_debil_no_sirve_para_comprobar_su_calle():
+    marcas = marcas_de(1, calles=[2, 3, 4], limites=[0])
+    marcas[0] = replace(marcas[0], fuerza=4.0)
+    assert set(errores_por_calle(casar(marcas, PLANO, 1, 0), PLANO)) == {3, 4}
+
+
+def test_una_sola_calle_no_se_puede_comprobar():
+    assert errores_por_calle(casar(marcas_de(1, calles=[4]), PLANO, 1, 0), PLANO) == {}
+
+
+@pytest.mark.parametrize(
+    ("buenas", "malas", "sueltas", "vale"),
+    [(3, 0, 2, True), (2, 0, 0, False), (2, 2, 0, False), (3, 2, 1, True), (3, 0, 12, False)],
+)
+def test_cuando_se_acepta_el_plano(buenas, malas, sueltas, vale):
+    calles = range(1, 1 + buenas + malas)
+    hipotesis = casar(marcas_de(1, calles=calles, limites=[2]), PLANO, 1, 0)
+    hipotesis.sueltas = [MarcaVista(1, 0.0, 9.0, None)] * sueltas
+    errores = {calle: 0.1 if calle <= buenas else 0.5 for calle in calles}
+    assert cumple(hipotesis, errores) is vale
+
+
+def test_en_la_medida_con_plano_solo_faltan_las_calles_que_no_cumplen():
+    zonas = [Zona(k, -10.0, 10.0, 20.0) for k in range(5)]
+    usado = PlanoUsado("PRUEBA", 1, None)
+    medida = Medida(None, zonas, 1, {1: 0.1, 2: 0.6}, None, plano=usado)
+    assert [z.calle for z in medida.zonas_fiables] == [0, 1, 3, 4]
+    assert Medida(None, zonas, 1, {1: 0.1, 2: 0.6}, None).zonas_fiables == [zonas[1]]
+
+
+def preparada(monkeypatch, s, v, posta, plano=PLANO):
+    """Toma lista para medir, con las marcas pintadas y las parejas ya buscadas."""
+    toma = toma_plano(plano, s, v, distorsion=-0.035, camina=0.3, torcido=1.0, n=16)
+    monkeypatch.setattr(modulo, "emparejar", lambda *_: toma.parejas)
+    n = len(toma.camaras)
+    info = InfoVideo("v.mp4", *toma.tamano, n, 60.0, np.arange(n) / 60)
+    return toma, Toma(info, toma.giro, Fotos(pintar(toma, posta), 1.0), toma.puntos, toma.tamano)
+
+
+@pytest.mark.lento
+@pytest.mark.parametrize(
+    ("s", "v", "posta"),
+    [(100.0, -2.5, 1), (100.0, 12.8, 1), (113.0, -2.0, 1), (190.0, -3.0, 2), (300.0, 14.0, 3)],
+)
+def test_la_zona_queda_en_su_sitio(monkeypatch, s, v, posta):
+    toma, lista = preparada(monkeypatch, s, v, posta)
+    medida, motivo = medir_con_plano(CON_COLORES, lista)
+    assert medida is not None, motivo
+    assert (medida.plano.alias, medida.plano.posta) == ("PRUEBA", posta)
+    assert medida.sentido == (1 if v > 0 else -1)
+    assert len(medida.errores) >= 3 and max(medida.errores.values()) < 0.2
+    vistas = 0
+    for zona in medida.zonas:
+        numero = zona.calle + 1 if v < 0 else 8 - zona.calle
+        assert medida.plano.numeros is None or medida.plano.numeros[zona.calle] == numero
+        centro = (numero - 0.5) * ANCHO_CALLE
+        for limite, u in enumerate((zona.inicio, zona.centro, zona.fin)):
+            # El sitio en el que se ve, en el fotograma en el que sale más centrado.
+            px = np.array(
+                [toma.ver(i, PLANO.marca(numero, posta, limite), centro) for i in toma.puntos]
+            )
+            if u is None or not np.isfinite(px).any():
+                continue
+            k = int(np.nanargmin(abs(px[:, 0] - 640)))
+            medido = medida.pista.a_pista(list(toma.puntos)[k], px[k][None])[0]
+            if abs(medido[0]) < 15:
+                assert medido[0] == pytest.approx(u, abs=0.15)
+                vistas += 1
+    assert vistas >= 6
+
+
+@pytest.mark.lento
+def test_otra_pista_no_se_acepta(monkeypatch):
+    otra = PistaConocida("OTRA", 30.0, 104.8)
+    _, lista = preparada(monkeypatch, 80.0, -2.5, 1, plano=otra)
+    medida, motivo = medir_con_plano(CON_COLORES, lista)
+    assert medida is None
+    assert motivo
+
+
+@pytest.mark.lento
+def test_sin_borde_a_la_vista_no_se_da_el_numero(monkeypatch):
+    # Con la zona en plena curva y sin las líneas 0, 1, 7 y 8, otra cuenta corrida encaja igual.
+    girado = replace(CON_COLORES, meta=-40.0)
+    toma, lista = preparada(monkeypatch, 57.0, -2.5, 1, plano=girado)
+    for i, puntos in lista.puntos.items():
+        lineas = np.array(
+            [toma.ver(i, toma.s + np.arange(-40, 40, 0.1), k * ANCHO_CALLE) for k in range(9)]
+        )
+        lineas = np.nan_to_num(lineas, nan=1e6)
+        cerca = np.array([np.linalg.norm(lineas - p, axis=2).min(axis=1) for p in puntos.px])
+        dentro = np.isin(cerca.argmin(axis=1), range(2, 7)) & (cerca.min(axis=1) < 4)
+        lista.puntos[i] = replace(puntos, px=puntos.px[dentro], direccion=puntos.direccion[dentro])
+    medida, motivo = medir_con_plano(girado, lista)
+    assert medida is not None, motivo
+    assert medida.plano.numeros is None
