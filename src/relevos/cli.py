@@ -51,6 +51,9 @@ def comando_info(args: argparse.Namespace) -> int:
     return 0
 
 
+POSTAS = {1: "primera", 2: "segunda", 3: "tercera"}
+
+
 def _metros(valor: float | None) -> float | None:
     return None if valor is None else round(float(valor), 2)
 
@@ -88,8 +91,20 @@ def comando_pista(args: argparse.Namespace) -> int:
         avisos.append(f"La cámara solo se sigue bien en el {fiable:.0f} % del vídeo.")
     zonas = medida.zonas_fiables
     vistas = {z.calle for z in medida.zonas} | set(medida.errores)
-    descartadas = sorted(vistas - {z.calle for z in zonas})
+    descartadas = vistas - {z.calle for z in zonas}
+    plano = medida.plano
+    con_numeros = plano is not None and plano.numeros is not None
+    if plano is not None and not con_numeros:
+        avisos.append("El número de calle no es seguro: se cuentan desde la cámara.")
+
+    def numero(calle: int) -> int:
+        return plano.numeros[calle] if con_numeros else calle + 1
+
+    zonas = sorted(zonas, key=lambda z: numero(z.calle))
     datos = {
+        "pista": plano.alias if plano else "desconocida",
+        "posta": plano.posta if plano else None,
+        "numeracion": "pista" if con_numeros else "camara",
         "forma": {
             "radios_m": [_metros(1 / abs(k)) if k else None for k in pista.forma.curvaturas],
             "cortes_m": [_metros(c) for c in pista.forma.cortes],
@@ -100,11 +115,12 @@ def comando_pista(args: argparse.Namespace) -> int:
         "medida_fiable": medida.fiable,
         "sentido": medida.sentido,
         "fiable_pct": round(fiable, 1),
-        # Las calles se cuentan desde 1, empezando por la más cercana a la cámara.
+        # Las calles se cuentan desde 1: desde dentro si `numeracion` es «pista» y, si es «camara»,
+        # empezando por la más cercana.
         # u es la posición sobre la línea de calle más cercana a la cámara, no sobre cada calle.
         "zonas": [
             {
-                "calle": z.calle + 1,
+                "calle": numero(z.calle),
                 "inicio_u": _metros(z.inicio),
                 "centro_u": _metros(z.centro),
                 "fin_u": _metros(z.fin),
@@ -113,8 +129,8 @@ def comando_pista(args: argparse.Namespace) -> int:
             for z in zonas
         ],
         "calles_descartadas": [
-            {"calle": calle + 1, "error_m": _metros(medida.errores.get(calle))}
-            for calle in descartadas
+            {"calle": numero(calle), "error_m": _metros(medida.errores.get(calle))}
+            for calle in sorted(descartadas, key=numero)
         ],
         "avisos": avisos,
     }
@@ -123,19 +139,21 @@ def comando_pista(args: argparse.Namespace) -> int:
         return 0
 
     radios = [f"curva de {r:.0f} m" if r else "recta" for r in datos["forma"]["radios_m"]]
+    if plano:
+        print(f"Lugar:        {plano.alias}, {POSTAS[plano.posta]} posta")
     print(f"Pista:        {', '.join(radios)}; {pista.calles} calles a la vista")
     print(f"Cámara:       a {datos['altura_m']:.2f} m de altura, fiable en el {fiable:.0f} %")
     if medida.errores:
         errores = [
-            f"calle {calle + 1}, {100 * error:.0f} cm"
+            f"calle {numero(calle)}, {100 * error:.0f} cm"
             + (" (no vale)" if error > ERROR_ADMISIBLE else "")
-            for calle, error in sorted(medida.errores.items())
+            for calle, error in sorted(medida.errores.items(), key=lambda e: numero(e[0]))
         ]
         print(f"Comprobación: {'; '.join(errores)}")
     else:
         print("Comprobación: no hay ninguna calle con dos límites a la vista")
     if zonas:
-        numeros = ", ".join(str(z.calle + 1) for z in zonas)
+        numeros = ", ".join(str(numero(z.calle)) for z in zonas)
         print(
             f"Zona:         fiable en {'la calle' if len(zonas) == 1 else 'las calles'} {numeros}"
         )
