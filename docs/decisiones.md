@@ -50,9 +50,9 @@ directo y página web o aplicación móvil.
   el control de precisión en los dos primeros vídeos: al medir calles que no se usan en el ajuste, el
   peor fallo es de 0,17 m (vídeo 1) y 0,27 m (vídeo 2, en la calle más alejada). Marcas anotadas a
   mano lo confirman. Tarda de 2 a 4 minutos por vídeo.
-- **Control por calle** (#63): en la calle de los atletas, el error es de 0,07 m en el vídeo 1, 0,16 m
+- **Control por calle** (#63): en la calle de los atletas, el error es de 0,07 m en el vídeo 1, 0,14 m
   en el 2 y 0,04 m en el 3.
-- **En curso** (#61): el vídeo 4 falla 0,33 m en la calle de los atletas y en el 5 no se llegan a ajustar
+- **En curso** (#61): el vídeo 4 falla 0,31 m en la calle de los atletas y en el 5 no se llegan a ajustar
   las líneas. Ya no se toman por marcas de zona las rayas del seto.
 - **Siguiente**: F4 Atletas (#22), que necesita su plan.
 - **Vídeos**: hay cinco en `data/`, grabados con el móvil en mano (cuatro a 720p y 60 fps, y uno a 4K y
