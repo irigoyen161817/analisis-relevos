@@ -34,6 +34,7 @@ PIXELES_ENTRE_LINEAS = 6.0
 # Error esperado de un punto: la detección, en píxeles, y el pulso de quien graba, en metros.
 ERROR_PIXELES, ERROR_PULSO = 0.7, 0.025
 ERRORES_MAXIMOS = 2.5
+PUNTOS_MINIMOS = 200
 PUNTOS_BUSQUEDA = 3000
 PUNTOS_AJUSTE = 20000
 # El ajuste empieza en un sector de la panorámica (radianes) y crece a pasos (metros).
@@ -449,6 +450,21 @@ def _semillas(rayos: _Rayos):
     return distintas[:SEMILLAS]
 
 
+def semillas(
+    giro: GiroCamara, puntos: dict[int, PuntosLinea], tamano: tuple[int, int]
+) -> list[tuple[float, np.ndarray, tuple[float, float]]]:
+    """Primeros ajustes a una parte de la panorámica, del mejor al peor.
+
+    De cada uno, su acierto, las incógnitas de `_desarmar` y entre qué rumbos vale. Si no hay
+    puntos suficientes, la lista sale vacía.
+    """
+    uso, _ = _separar_reserva(giro, puntos)
+    todos = _juntar(giro, puntos, uso, tamano)
+    if len(todos.rayo) < PUNTOS_MINIMOS:
+        return []
+    return _semillas(_repartir(todos, PUNTOS_BUSQUEDA))
+
+
 def _con_corte(x, curvas, u, curvatura, al_final: bool):
     """Añade un tramo nuevo a partir de u, al principio o al final."""
     curvaturas, cortes = list(x[FIJAS : FIJAS + curvas]), list(x[FIJAS + curvas :])
@@ -625,7 +641,7 @@ def ajustar_pista(
         "No se ven suficientes líneas de calle para medir la pista: hacen falta al menos "
         f"{LINEAS_MINIMAS}."
     )
-    if len(todos.rayo) < 200:
+    if len(todos.rayo) < PUNTOS_MINIMOS:
         raise pocas
     x, curvas = _buscar_forma(_repartir(todos, PUNTOS_BUSQUEDA))
     if x is None:

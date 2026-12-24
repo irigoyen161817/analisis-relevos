@@ -57,13 +57,19 @@ class PistaConocida:
         escala = a / de if tramo % 2 == 0 else 1.0
         return float(self._cortes(a)[tramo] + (metros - inicio[tramo]) * escala)
 
+    def separacion(self, xy) -> np.ndarray:
+        """Solo la v de `a_calles`, que cuesta bastante menos."""
+        x, y = xy[..., 0], xy[..., 1]
+        mitad = self.recta / 2
+        return np.hypot(x - np.clip(x, -mitad, mitad), y) - self.radio
+
     def a_calles(self, xy) -> tuple[np.ndarray, np.ndarray]:
         """(s, v) de cada punto. El origen es el centro de la pista."""
         xy = np.asarray(xy, float)
         x, y = xy[..., 0], xy[..., 1]
         mitad = self.recta / 2
         saliente = x - np.clip(x, -mitad, mitad)
-        v = np.hypot(saliente, y) - self.radio
+        v = self.separacion(xy)
         inicio = self._cortes(self.radio)
         tramos = [
             inicio[0] + self.radio * (np.arctan2(y, saliente) + np.pi / 2),

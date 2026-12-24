@@ -6,7 +6,7 @@ import pytest
 from sintetico_plano import FOCAL, toma_plano
 
 from relevos.conocidas import PistaConocida
-from relevos.encaje import Encaje, ajustar, emparejar, reunir
+from relevos.encaje import Encaje, ajustar, emparejar, encajar, reunir
 from relevos.geometria import ANCHO_CALLE
 from relevos.lineas import PuntosLinea
 from relevos.zona import Fotos
@@ -117,3 +117,37 @@ def test_empareja_con_los_numeros_y_los_pixeles_del_video():
 def test_sin_parejas_no_falla():
     lisa = np.zeros((720, 1280, 3), np.uint8)
     assert emparejar(Fotos({0: lisa, 1: lisa}, 1.0), [0, 1]).shape == (0, 6)
+
+
+@pytest.mark.lento
+@pytest.mark.parametrize(("s", "v"), CASOS)
+def test_encuentra_la_camara_sin_ayuda(s, v):
+    toma = toma_plano(PLANO, s, v, distorsion=-0.035, camina=0.3, torcido=1.0)
+    encajes = encajar(PLANO, toma.giro, toma.puntos, toma.parejas, toma.tamano)
+    # En plena recta, desde dentro y desde fuera se ve lo mismo: el lado lo deciden las marcas.
+    encaje = next(e for e in encajes[:2] if e.lado == (1 if v > 0 else -1))
+    assert encaje.acierto > encajes[0].acierto - 0.01
+    assert encaje.altura == pytest.approx(1.65, abs=0.05)
+    assert error_a_lo_largo(encaje, toma) < 0.15
+    aciertos = [e.acierto for e in encajes]
+    assert aciertos == sorted(aciertos, reverse=True)
+
+
+@pytest.mark.lento
+def test_sin_lineas_no_hay_encaje():
+    toma = toma_plano(PLANO, 100.0, -2.5)
+    rng = np.random.default_rng(0)
+    for i in toma.puntos:
+        angulo = rng.uniform(0, np.pi, 400)
+        toma.puntos[i] = PuntosLinea(
+            rng.uniform((0, 0), toma.tamano, (400, 2)),
+            np.column_stack([np.cos(angulo), np.sin(angulo)]),
+        )
+    assert encajar(PLANO, toma.giro, toma.puntos, toma.parejas, toma.tamano) == []
+
+
+def test_sin_puntos_no_hay_encaje():
+    toma = toma_plano(PLANO, 100.0, -2.5, n=5)
+    vacio = PuntosLinea(np.zeros((0, 2)), np.zeros((0, 2)))
+    puntos = dict.fromkeys(toma.puntos, vacio)
+    assert encajar(PLANO, toma.giro, puntos, toma.parejas, toma.tamano) == []

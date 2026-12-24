@@ -72,6 +72,7 @@ def test_ida_y_vuelta_entre_mundo_y_calles():
     s, v = np.meshgrid(np.arange(0, PLANO.vuelta, 7.3), [-3.0, 0.0, 5.0, 12.0])
     s2, v2 = PLANO.a_calles(PLANO.a_mundo(s, v))
     assert v2 == pytest.approx(v)
+    assert PLANO.separacion(PLANO.a_mundo(s, v)) == pytest.approx(v)
     assert np.mod(s2 - s + 1, PLANO.vuelta) == pytest.approx(1)
 
 
