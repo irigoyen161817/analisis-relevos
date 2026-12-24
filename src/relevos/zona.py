@@ -44,7 +44,6 @@ ALREDEDOR, VECES_ALREDEDOR = 6.0, 2.5
 ANCHO_MARCA = 0.35
 FOTOS_POR_MARCA = 3
 VUELTAS = 4
-CALLES_DE_PRUEBA = 4
 CALLES_DE_MAS = 2
 # Cuánto puede cambiar el color del suelo (a y b de Lab) entre una calle y otra de la pista, y
 # metros a cada lado de la marca en los que se mira.
@@ -247,17 +246,25 @@ class Medida:
     zonas: list[Zona]
     sentido: int
     """1 si se corre hacia u positivo, -1 si se corre hacia u negativo."""
-    error_zona_m: float
-    """Mayor fallo de los 20, 10 y 30 m en calles que no se usaron para ajustar.
+    errores: dict[int, float]
+    """Mayor fallo de los 20, 10 y 30 m en cada calle al apartarla del ajuste.
 
-    Mide si las calles coinciden entre sí: no detecta un fallo común a todas.
+    Solo están las calles con dos límites a la vista. Mide si cada una coincide con las demás:
+    no detecta un fallo común a todas.
     """
     ortofoto: Ortofoto
     avisos: list[str] = field(default_factory=list)
 
     @property
+    def zonas_fiables(self) -> list[Zona]:
+        """Zonas que cumplen el control; las que no se pueden comprobar, solo si cumplen todas."""
+        cumplen = {calle: error <= ERROR_ADMISIBLE for calle, error in self.errores.items()}
+        sin_comprobar = bool(cumplen) and all(cumplen.values())
+        return [z for z in self.zonas if cumplen.get(z.calle, sin_comprobar)]
+
+    @property
     def fiable(self) -> bool:
-        return self.error_zona_m <= ERROR_ADMISIBLE
+        return bool(self.zonas_fiables)
 
 
 def cargar_fotos(info: InfoVideo, indices: Iterable[int]) -> Fotos:
@@ -507,7 +514,7 @@ def _separar_dudosas(zonas: list[Zona], forma: FormaPista) -> tuple[list[Zona], 
         error = error_de_zona(zona, forma)
         if error is not None and error > ERROR_ADMISIBLE:
             avisos.append(
-                f"No se da la zona de la calle {zona.calle}: sus marcas se apartan "
+                f"No se da la zona de la calle {zona.calle + 1}: sus marcas se apartan "
                 f"{error:.1f} m de las distancias reglamentarias."
             )
         else:
@@ -515,22 +522,22 @@ def _separar_dudosas(zonas: list[Zona], forma: FormaPista) -> tuple[list[Zona], 
     return buenas, avisos
 
 
-def _comprobar(pista, inicial, giro, puntos, tamano, observaciones) -> float:
-    """Mide calles que no se usan en el ajuste: aparta una cada vez y repite el ajuste sin ella.
+def _comprobar(pista, inicial, giro, puntos, tamano, observaciones) -> dict[int, float]:
+    """Error de cada calle con dos límites a la vista, al repetir el ajuste sin ella.
 
     Parte de la medida inicial, hecha solo con las líneas, para que no conozca la apartada.
     """
     comprobables = sorted(
         {calle for calle, _, _ in errores_de_zona(pista, giro, tamano, observaciones)}
     )
-    elegidas = np.linspace(0, len(comprobables) - 1, min(CALLES_DE_PRUEBA, len(comprobables)))
-    fallos = []
-    for calle in {comprobables[round(n)] for n in elegidas}:
+    errores = {}
+    for calle in comprobables:
         ajuste = [o for o in observaciones if o.calle != calle]
         prueba = [o for o in observaciones if o.calle == calle]
         medida = ajustar_con_marcas(inicial, giro, puntos, tamano, ajuste)
-        fallos += errores_de_zona(medida, giro, tamano, prueba).values()
-    return float(np.max(np.abs(fallos))) if fallos else np.inf
+        fallos = errores_de_zona(medida, giro, tamano, prueba).values()
+        errores[calle] = float(max(abs(f) for f in fallos))
+    return errores
 
 
 def medir_video(info: InfoVideo) -> Medida:
@@ -573,7 +580,7 @@ def medir_video(info: InfoVideo) -> Medida:
         pista=pista,
         zonas=zonas,
         sentido=sentido,
-        error_zona_m=_comprobar(pista, inicial, giro, puntos, tamano, observaciones),
+        errores=_comprobar(pista, inicial, giro, puntos, tamano, observaciones),
         ortofoto=orto,
         avisos=avisos + dudosas,
     )
