@@ -190,9 +190,10 @@ def ordenar_hipotesis(
     """Postas y cuentas de calles que explican las marcas, de la que explica más a la que menos.
 
     `lineas` son la primera y la última que se ven, con la cuenta del encaje: todas tienen que caber
-    en el plano. No cuentan las marcas de calles sin línea a los dos lados. `s` es dónde está la
-    cámara según el encaje: se descarta lo que la lleve de una curva a una recta o al revés. Si dos
-    explican lo mismo, va antes la que menos cambia la cuenta, que ya es la que mejor encaja.
+    en el plano. No cuentan las marcas de calles sin línea a los dos lados. Si dos
+    explican lo mismo, va antes la que no lleva la cámara de una curva a una recta, y luego la que
+    menos cambia la cuenta. `s` es dónde la deja el encaje, que en plena curva puede fallar por
+    decenas de metros.
     """
     desde, hasta = lineas
     dentro = [m for m in marcas if desde < m.calle <= hasta]
@@ -202,9 +203,29 @@ def ordenar_hipotesis(
         for posta in POSTAS
     ]
     hipotesis = [h for h in hipotesis if len(h.pares) >= MARCAS_MINIMAS]
-    if s is not None:
-        hipotesis = [h for h in hipotesis if _misma_forma(plano, s, s - h.desplazamiento)]
-    return sorted(hipotesis, key=lambda h: (-round(h.peso, 6), abs(h.corre)))
+
+    def orden(h: Hipotesis):
+        cambia = s is not None and not _misma_forma(plano, s, s - h.desplazamiento)
+        return -round(h.peso, 6), cambia, abs(h.corre)
+
+    return sorted(hipotesis, key=orden)
+
+
+def _apartadas(hipotesis: Hipotesis, plano: PistaConocida) -> list[tuple[MarcaVista, float]]:
+    """Cada marca que casa y los metros de `s` que se aparta de su sitio."""
+    media = plano.vuelta / 2
+    return [
+        (m, (m.s - plano.marca(m.calle, hipotesis.posta, n) + media) % plano.vuelta - media)
+        for m, n in hipotesis.pares
+    ]
+
+
+def acuerdo(hipotesis: Hipotesis, plano: PistaConocida) -> float:
+    """Peso de las marcas que casan; una en el límite de la tolerancia cuenta la mitad."""
+    return sum(
+        m.peso * (1 - 0.5 * min(abs(r - hipotesis.desplazamiento) / TOLERANCIA_CONTROL, 1) ** 2)
+        for m, r in _apartadas(hipotesis, plano)
+    )
 
 
 def errores_por_calle(hipotesis: Hipotesis, plano: PistaConocida) -> dict[int, float]:
@@ -212,11 +233,7 @@ def errores_por_calle(hipotesis: Hipotesis, plano: PistaConocida) -> dict[int, f
 
     En metros por la propia calle. Faltan las calles sin marcas nítidas y la que esté sola.
     """
-    media = plano.vuelta / 2
-    apartadas = [
-        (m, (m.s - plano.marca(m.calle, hipotesis.posta, n) + media) % plano.vuelta - media)
-        for m, n in hipotesis.pares
-    ]
+    apartadas = _apartadas(hipotesis, plano)
     errores = {}
     for calle in sorted({m.calle for m, _ in apartadas if m.fuerza > FUERZA_ZONA}):
         otras = [r for m, r in apartadas if m.calle != calle]
@@ -258,7 +275,7 @@ class _Solucion:
 
     @property
     def nota(self) -> float:
-        return self.hipotesis.peso + PESO_ACIERTO * self.encaje.acierto
+        return acuerdo(self.hipotesis, self.encaje.plano) + PESO_ACIERTO * self.encaje.acierto
 
     @property
     def cuenta(self) -> tuple[int, int]:

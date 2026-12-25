@@ -9,6 +9,7 @@ from relevos.conocidas import PistaConocida
 from relevos.geometria import ANCHO_CALLE
 from relevos.hipotesis import (
     MarcaVista,
+    acuerdo,
     casar,
     color_de_marca,
     cumple,
@@ -129,6 +130,28 @@ def test_la_posicion_en_la_curva_no_se_da_por_segura(media_vuelta):
     s = (95.0 + corridas) % PLANO.vuelta
     mejor = ordenar_hipotesis(marcas, PLANO, (0, 8), s)[0]
     assert mejor.posta == 1 and len(mejor.pares) == 24
+
+
+def test_no_se_pierde_la_posta_aunque_el_encaje_deje_la_camara_lejos_de_la_recta():
+    # La cámara está cerca de la recta y el encaje la deja 53 m antes, en plena curva.
+    marcas = marcas_de(1, corridas=-53.0)
+    mejor = ordenar_hipotesis(marcas, PLANO, (0, 8), 116.0 - 53.0)[0]
+    assert mejor.posta == 1 and len(mejor.pares) == 24
+
+
+def test_a_igual_numero_de_marcas_gana_la_que_las_deja_mas_cerca():
+    marcas = marcas_de(1, calles=[2, 3, 4, 5], limites=[0, 2])
+    apartadas = [replace(m, s=m.s + 0.3 * (-1) ** k) for k, m in enumerate(marcas)]
+    cerca, lejos = (casar(m, PLANO, 1, 0, tolerancia=0.7) for m in (marcas, apartadas))
+    assert cerca.peso == lejos.peso
+    assert acuerdo(cerca, PLANO) == pytest.approx(cerca.peso)
+    assert acuerdo(lejos, PLANO) < cerca.peso - 1
+
+
+def test_el_acuerdo_no_depende_del_desplazamiento_comun():
+    marcas = marcas_de(1, calles=[2, 3, 4], corridas=0.4)
+    hipotesis = casar(marcas, PLANO, 1, 0)
+    assert acuerdo(hipotesis, PLANO) == pytest.approx(hipotesis.peso)
 
 
 @pytest.mark.parametrize("marcas", [[], marcas_de(1, calles=[4], limites=[0, 1])])
