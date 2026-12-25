@@ -61,6 +61,8 @@ EN_CURVA, EN_RECTA = (0.18, 0.5, 0.82), (0.05, 0.28, 0.5, 0.72, 0.94)
 # Calles que pueden quedar entre el borde y la primera línea que se distingue.
 CALLES_SIN_VER = (0, 2)
 ELEGIDOS, ELEGIDOS_IGUALES = 10, 2
+# Los que se ajustan hasta el final. Al medir se usan tres.
+FINALISTAS = 4
 PASO_FOTOGRAMAS = 3
 # Con puntos al azar no pasa de 0,08; en los vídeos en los que se ven líneas, de 0,27 en adelante.
 ACIERTO_INICIAL, ACIERTO_MINIMO = 0.15, 0.2
@@ -645,7 +647,10 @@ def _probar(arranque: _Arranque, datos: Datos) -> _Arranque:
 
 
 def _crecer(arranque: _Arranque, datos: Datos) -> Encaje:
-    """Ajusta los fotogramas de la semilla y va añadiendo los de los lados."""
+    """Ajusta los fotogramas de la semilla y va añadiendo los de los lados.
+
+    Lo deja en cuanto baja del acierto mínimo: esos son los más lentos y no se recuperan.
+    """
     giros, ultimo = datos.rotaciones, len(datos.fotogramas) - 1
     rumbos = _rumbos(giros)
     desde, hasta = arranque.limites
@@ -658,7 +663,7 @@ def _crecer(arranque: _Arranque, datos: Datos) -> Encaje:
         a, b = medio - 7, medio + 7
     encaje = ajustar(arranque.encaje, datos, range(a, b + 1), (0.45, 0.3), vueltas=10)
     encaje = _recontar(encaje, datos, range(a, b + 1))
-    while a > 0 or b < ultimo:
+    while (a > 0 or b < ultimo) and encaje.acierto >= ACIERTO_MINIMO:
         rotaciones, movimientos = encaje.rotaciones.copy(), encaje.movimientos.copy()
         nuevo_a, nuevo_b = max(a - PASO_FOTOGRAMAS, 0), min(b + PASO_FOTOGRAMAS, ultimo)
         for vecino, nuevos in ((a, range(nuevo_a, a)), (b, range(b + 1, nuevo_b + 1))):
@@ -668,8 +673,14 @@ def _crecer(arranque: _Arranque, datos: Datos) -> Encaje:
         a, b = nuevo_a, nuevo_b
         encaje = replace(encaje, rotaciones=rotaciones, movimientos=movimientos)
         encaje = ajustar(encaje, datos, range(a, b + 1), (0.35,), vueltas=6)
-    encaje = _recontar(encaje, datos, range(ultimo + 1))
-    return ajustar(encaje, datos, range(ultimo + 1), (0.35, 0.2, 0.12), final=True)
+    return encaje
+
+
+def _rematar(encaje: Encaje, datos: Datos) -> Encaje:
+    """Último ajuste, con todos los fotogramas."""
+    todos = range(len(datos.fotogramas))
+    encaje = _recontar(encaje, datos, todos)
+    return ajustar(encaje, datos, todos, (0.35, 0.2, 0.12), final=True)
 
 
 def _iguales(uno: Encaje, otro: Encaje) -> bool:
@@ -679,6 +690,15 @@ def _iguales(uno: Encaje, otro: Encaje) -> bool:
         and abs(uno.altura - otro.altura) < 0.05
         and abs(uno.v - otro.v) < 0.3
     )
+
+
+def _distintos(encajes: Sequence[Encaje]) -> list[Encaje]:
+    """Los que llegan al acierto mínimo, de mejor a peor y sin repetidos."""
+    distintos: list[Encaje] = []
+    for encaje in sorted(encajes, key=lambda e: -e.acierto):
+        if encaje.acierto >= ACIERTO_MINIMO and not any(_iguales(encaje, d) for d in distintos):
+            distintos.append(encaje)
+    return distintos
 
 
 def encajar(
@@ -705,30 +725,27 @@ def encajar(
     ]
     arranques = _arranques(plano, datos[0].fotogramas, rotaciones, datos[0].focal, encontradas)
 
-    def repartir(funcion, lista, mapa):
-        return list(mapa(funcion, lista, [datos[a.semilla] for a in lista]))
-
     def buscar(mapa):
         elegidos: list[_Arranque] = []
         probados = [
-            a for a in repartir(_probar, arranques, mapa) if a.encaje.acierto >= ACIERTO_INICIAL
+            a
+            for a in mapa(_probar, arranques, [datos[a.semilla] for a in arranques])
+            if a.encaje.acierto >= ACIERTO_INICIAL
         ]
         for a in sorted(probados, key=lambda a: -a.encaje.acierto):
             repetidos = sum(a.tipo == otro.tipo for otro in elegidos)
             if len(elegidos) < ELEGIDOS and repetidos < ELEGIDOS_IGUALES:
                 elegidos.append(a)
-        return repartir(_crecer, elegidos, mapa)
+        suyos = [datos[a.semilla] for a in elegidos]
+        crecidos = list(mapa(_crecer, elegidos, suyos))
+        finalistas = _distintos(crecidos)[:FINALISTAS]
+        de_cada = {id(e): d for e, d in zip(crecidos, suyos, strict=True)}
+        return list(mapa(_rematar, finalistas, [de_cada[id(e)] for e in finalistas]))
 
     if procesos > 1:
         with ProcessPoolExecutor(procesos) as grupo:
-            encajes = buscar(grupo.map)
-    else:
-        encajes = buscar(map)
-    distintos: list[Encaje] = []
-    for encaje in sorted(encajes, key=lambda e: -e.acierto):
-        if encaje.acierto >= ACIERTO_MINIMO and not any(_iguales(encaje, d) for d in distintos):
-            distintos.append(encaje)
-    return distintos
+            return _distintos(buscar(grupo.map))
+    return _distintos(buscar(map))
 
 
 def residuo_de_lineas(encaje: Encaje, datos: Datos) -> float:

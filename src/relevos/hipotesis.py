@@ -331,7 +331,9 @@ def _afinar(encaje: Encaje, hipotesis: Hipotesis, toma: Toma, datos: Datos) -> _
         lineas = lineas_vistas(encaje, datos)
         marcas = [m for m in marcas if lineas[0] < m.calle <= lineas[1]]
         hipotesis = casar(marcas, encaje.plano, posta, 0, TOLERANCIA_CONTROL, ALCANCE_AFINAR)
-        if abs(hipotesis.desplazamiento) < QUIETA:
+        # Con la zona ya cerca de su sitio, si sobran más marcas de las que casan no es esta posta.
+        sobran = len(hipotesis.sueltas) > len(hipotesis.pares)
+        if sobran or abs(hipotesis.desplazamiento) < QUIETA:
             break
     return _Solucion(encaje, datos, hipotesis, orto, lineas)
 

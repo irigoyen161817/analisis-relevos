@@ -45,6 +45,10 @@ ANCHO_MARCA = 0.35
 FOTOS_POR_MARCA = 3
 VUELTAS = 4
 CALLES_DE_MAS = 2
+# Cada cuántos píxeles se mira la vista cenital para saber qué parte sale en un fotograma.
+SALTO_REJILLA = 20
+# Mayor que cualquier color: marca lo que un fotograma no ve.
+SIN_VER = 256
 # Cuánto puede cambiar el color del suelo (a y b de Lab) entre una calle y otra de la pista, y
 # metros a cada lado de la marca en los que se mira.
 CAMBIO_DE_SUELO = 3.0
@@ -319,6 +323,24 @@ def _rejilla(us, vs) -> np.ndarray:
     return np.stack(np.meshgrid(us, vs), axis=-1)
 
 
+def _columnas_a_la_vista(fotos: Fotos, pista: PistaMedida, fotograma: int, xyz) -> slice:
+    """Columnas de la rejilla que pueden salir en un fotograma, con algo de margen."""
+    alto, ancho = xyz.shape[:2]
+    filas = np.append(np.arange(0, alto - 1, SALTO_REJILLA // 2), alto - 1)
+    columnas = np.append(np.arange(0, ancho - 1, SALTO_REJILLA), ancho - 1)
+    tamano = np.array(fotos.imagenes[fotograma].shape[1::-1])
+    camara = pista.camaras[fotograma].a_escala(fotos.escala)
+    mapa = camara.proyectar(xyz[np.ix_(filas, columnas)])
+    borde = 0.02 * tamano
+    with np.errstate(invalid="ignore"):
+        dentro = ((mapa > -borde) & (mapa < tamano + borde)).all(-1).any(axis=0)
+    vistas = np.flatnonzero(dentro)
+    if not len(vistas):
+        return slice(0, 0)
+    ultima = min(vistas[-1] + 1, len(columnas) - 1)
+    return slice(int(columnas[max(vistas[0] - 1, 0)]), int(columnas[ultima]) + 1)
+
+
 def crear_ortofoto(
     fotos: Fotos, pista: PistaMedida, calles_de_mas: int = CALLES_DE_MAS
 ) -> Ortofoto:
@@ -329,18 +351,34 @@ def crear_ortofoto(
     vs = np.arange(-ANCHO_CALLE / 2, (calles + 0.5) * ANCHO_CALLE, DETALLE)
     uv = _rejilla(us, vs)
     imagen = np.zeros((*uv.shape[:2], 3), np.uint8)
+    vista = np.zeros(uv.shape[:2], bool)
     xyz = pista.forma.a_mundo_con_altura(uv)
-    capas = [_recortar(fotos, pista, i, xyz) for i in fotos.imagenes if pista.fiable[i]]
-    vista = np.any([dentro for _, dentro in capas], axis=0)
+    capas = []
+    for i in fotos.imagenes:
+        if pista.fiable[i]:
+            columnas = _columnas_a_la_vista(fotos, pista, i, xyz)
+            if columnas.stop > columnas.start:
+                foto, dentro = _recortar(fotos, pista, i, xyz[:, columnas])
+                capas.append((columnas, foto, dentro))
+                vista[:, columnas] |= dentro
     for a in range(0, len(us), 60):
-        tramo = slice(a, a + 60)
-        utiles = [c for c in capas if c[1][:, tramo].any()]
-        if not utiles:
+        b = min(a + 60, len(us))
+        visto = vista[:, a:b]
+        if not visto.any():
             continue
-        pila = np.array([foto[:, tramo] for foto, _ in utiles], np.float32)
-        pila[~np.array([dentro[:, tramo] for _, dentro in utiles])] = np.nan
-        visto = vista[:, tramo]
-        imagen[:, tramo][visto] = np.nanmedian(pila[:, visto], axis=0)
+        pila = []
+        for columnas, foto, dentro in capas:
+            desde, hasta = max(a, columnas.start), min(b, columnas.stop)
+            parte = slice(desde - columnas.start, hasta - columnas.start)
+            if desde < hasta and dentro[:, parte].any():
+                capa = np.full((len(vs), b - a, 3), SIN_VER, np.int16)
+                capa[:, desde - a : hasta - a][dentro[:, parte]] = foto[:, parte][dentro[:, parte]]
+                pila.append(capa[visto])
+        # Al ordenar, lo que no se ve queda al final. Con np.nanmedian se tarda el doble.
+        pila = np.sort(np.stack(pila, axis=-1), axis=-1)
+        cuantos = (pila < SIN_VER).sum(axis=-1, keepdims=True)
+        medias = [np.take_along_axis(pila, k, -1) for k in ((cuantos - 1) // 2, cuantos // 2)]
+        imagen[:, a:b][visto] = (sum(medias) // 2)[..., 0]
     return Ortofoto(
         imagen,
         vista,

@@ -1,4 +1,5 @@
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -215,6 +216,22 @@ def test_en_la_medida_con_plano_solo_faltan_las_calles_que_no_cumplen():
     medida = Medida(None, zonas, 1, {1: 0.1, 2: 0.6}, None, plano=usado)
     assert [z.calle for z in medida.zonas_fiables] == [0, 1, 3, 4]
     assert Medida(None, zonas, 1, {1: 0.1, 2: 0.6}, None).zonas_fiables == [zonas[1]]
+
+
+@pytest.mark.parametrize(("sueltas", "ajustes"), [(2, 3), (20, 1)])
+def test_no_se_sigue_afinando_lo_que_no_puede_valer(monkeypatch, sueltas, ajustes):
+    # Las marcas siguen a 1 m de su sitio: solo se repite si casan más de las que sobran.
+    buenas = marcas_de(1, calles=[3, 4, 5], corridas=1.0)
+    malas = [MarcaVista(4, PLANO.marca(4, 1, 0) + 4 + 1.1 * k, 12.0, None) for k in range(sueltas)]
+    hechos = []
+    monkeypatch.setattr(modulo, "_mover", lambda encaje, _: encaje)
+    monkeypatch.setattr(modulo, "ajustar", lambda encaje, *_, **__: hechos.append(1) or encaje)
+    monkeypatch.setattr(modulo, "_ver_marcas", lambda *_: (None, [*buenas, *malas]))
+    monkeypatch.setattr(modulo, "lineas_vistas", lambda *_: (0, 8))
+    encaje, datos = SimpleNamespace(plano=PLANO), SimpleNamespace(fotogramas=[0])
+    solucion = modulo._afinar(encaje, casar(buenas, PLANO, 1, 0), None, datos)
+    assert len(solucion.hipotesis.pares) == 9 and len(solucion.hipotesis.sueltas) == sueltas
+    assert len(hechos) == ajustes
 
 
 def preparada(monkeypatch, s, v, posta, plano=PLANO):
