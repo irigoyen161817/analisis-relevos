@@ -13,9 +13,9 @@ import numpy as np
 from scipy.ndimage import median_filter, percentile_filter
 from scipy.signal import find_peaks
 
-from relevos.camara import estimar_giro, fotogramas_clave, leer_fotogramas
+from relevos.camara import GiroCamara, estimar_giro, fotogramas_clave, leer_fotogramas
 from relevos.geometria import ANCHO_CALLE, FormaPista
-from relevos.lineas import detectar_puntos
+from relevos.lineas import PuntosLinea, detectar_puntos
 from relevos.pista import (
     RESIDUO_MAXIMO,
     ErrorPista,
@@ -45,6 +45,10 @@ ANCHO_MARCA = 0.35
 FOTOS_POR_MARCA = 3
 VUELTAS = 4
 CALLES_DE_MAS = 2
+# Cada cuántos píxeles se mira la vista cenital para saber qué parte sale en un fotograma.
+SALTO_REJILLA = 20
+# Mayor que cualquier color: marca lo que un fotograma no ve.
+SIN_VER = 256
 # Cuánto puede cambiar el color del suelo (a y b de Lab) entre una calle y otra de la pista, y
 # metros a cada lado de la marca en los que se mira.
 CAMBIO_DE_SUELO = 3.0
@@ -239,6 +243,27 @@ class Ortofoto:
 
 
 @dataclass
+class Toma:
+    """Lo que se saca de un vídeo antes de medir la pista."""
+
+    info: InfoVideo
+    giro: GiroCamara
+    fotos: Fotos
+    puntos: dict[int, PuntosLinea]
+    tamano: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class PlanoUsado:
+    """Pista conocida con la que se ha medido un vídeo."""
+
+    alias: str
+    posta: int
+    numeros: dict[int, int] | None
+    """Número de cada calle, contado desde dentro; None si no es seguro."""
+
+
+@dataclass
 class Medida:
     """Pista medida en un vídeo, con la zona de entrega de cada calle."""
 
@@ -250,16 +275,21 @@ class Medida:
     """Mayor fallo de los 20, 10 y 30 m en cada calle al apartarla del ajuste.
 
     Solo están las calles con dos límites a la vista. Mide si cada una coincide con las demás:
-    no detecta un fallo común a todas.
+    no detecta un fallo común a todas. Con plano es lo que se apartan sus marcas nítidas de su
+    sitio, situando el plano con las demás calles, y basta con una marca.
     """
     ortofoto: Ortofoto
     avisos: list[str] = field(default_factory=list)
+    plano: PlanoUsado | None = None
 
     @property
     def zonas_fiables(self) -> list[Zona]:
-        """Zonas que cumplen el control; las que no se pueden comprobar, solo si cumplen todas."""
+        """Zonas que cumplen el control; las que no se pueden comprobar, solo si cumplen todas.
+
+        Con plano, las que no se pueden comprobar valen siempre: su sitio lo fija el plano.
+        """
         cumplen = {calle: error <= ERROR_ADMISIBLE for calle, error in self.errores.items()}
-        sin_comprobar = bool(cumplen) and all(cumplen.values())
+        sin_comprobar = bool(cumplen) and (self.plano is not None or all(cumplen.values()))
         return [z for z in self.zonas if cumplen.get(z.calle, sin_comprobar)]
 
     @property
@@ -277,11 +307,11 @@ def cargar_fotos(info: InfoVideo, indices: Iterable[int]) -> Fotos:
     return Fotos(imagenes, escala)
 
 
-def _recortar(fotos: Fotos, pista: PistaMedida, fotograma: int, uv: np.ndarray):
-    """Imagen de una rejilla (u, v) vista en un fotograma, y qué puntos caen dentro."""
+def _recortar(fotos: Fotos, pista: PistaMedida, fotograma: int, xyz: np.ndarray):
+    """Imagen de una rejilla de puntos vista en un fotograma, y cuáles caen dentro."""
     imagen = fotos.imagenes[fotograma]
     camara = pista.camaras[fotograma].a_escala(fotos.escala)
-    mapa = camara.ver(pista.forma, uv.reshape(-1, 2)).reshape(uv.shape)
+    mapa = camara.proyectar(xyz)
     alto, ancho = imagen.shape[:2]
     with np.errstate(invalid="ignore"):
         dentro = (mapa > 1).all(-1) & (mapa[..., 0] < ancho - 2) & (mapa[..., 1] < alto - 2)
@@ -293,25 +323,62 @@ def _rejilla(us, vs) -> np.ndarray:
     return np.stack(np.meshgrid(us, vs), axis=-1)
 
 
-def crear_ortofoto(fotos: Fotos, pista: PistaMedida) -> Ortofoto:
+def _columnas_a_la_vista(fotos: Fotos, pista: PistaMedida, fotograma: int, xyz) -> slice:
+    """Columnas de la rejilla que pueden salir en un fotograma, con algo de margen."""
+    alto, ancho = xyz.shape[:2]
+    filas = np.append(np.arange(0, alto - 1, SALTO_REJILLA // 2), alto - 1)
+    columnas = np.append(np.arange(0, ancho - 1, SALTO_REJILLA), ancho - 1)
+    tamano = np.array(fotos.imagenes[fotograma].shape[1::-1])
+    camara = pista.camaras[fotograma].a_escala(fotos.escala)
+    mapa = camara.proyectar(xyz[np.ix_(filas, columnas)])
+    borde = 0.02 * tamano
+    with np.errstate(invalid="ignore"):
+        dentro = ((mapa > -borde) & (mapa < tamano + borde)).all(-1).any(axis=0)
+    vistas = np.flatnonzero(dentro)
+    if not len(vistas):
+        return slice(0, 0)
+    ultima = min(vistas[-1] + 1, len(columnas) - 1)
+    return slice(int(columnas[max(vistas[0] - 1, 0)]), int(columnas[ultima]) + 1)
+
+
+def crear_ortofoto(
+    fotos: Fotos, pista: PistaMedida, calles_de_mas: int = CALLES_DE_MAS
+) -> Ortofoto:
     """Mediana de los fotogramas proyectados sobre el suelo: así desaparecen los atletas."""
     us = np.arange(-ALCANCE, ALCANCE, DETALLE)
     # Las líneas más lejanas no siempre se distinguen, pero sus marcas pueden verse.
-    calles = pista.calles + CALLES_DE_MAS
+    calles = pista.calles + calles_de_mas
     vs = np.arange(-ANCHO_CALLE / 2, (calles + 0.5) * ANCHO_CALLE, DETALLE)
     uv = _rejilla(us, vs)
     imagen = np.zeros((*uv.shape[:2], 3), np.uint8)
-    capas = [_recortar(fotos, pista, i, uv) for i in fotos.imagenes if pista.fiable[i]]
-    vista = np.any([dentro for _, dentro in capas], axis=0)
+    vista = np.zeros(uv.shape[:2], bool)
+    xyz = pista.forma.a_mundo_con_altura(uv)
+    capas = []
+    for i in fotos.imagenes:
+        if pista.fiable[i]:
+            columnas = _columnas_a_la_vista(fotos, pista, i, xyz)
+            if columnas.stop > columnas.start:
+                foto, dentro = _recortar(fotos, pista, i, xyz[:, columnas])
+                capas.append((columnas, foto, dentro))
+                vista[:, columnas] |= dentro
     for a in range(0, len(us), 60):
-        tramo = slice(a, a + 60)
-        utiles = [c for c in capas if c[1][:, tramo].any()]
-        if not utiles:
+        b = min(a + 60, len(us))
+        visto = vista[:, a:b]
+        if not visto.any():
             continue
-        pila = np.array([foto[:, tramo] for foto, _ in utiles], np.float32)
-        pila[~np.array([dentro[:, tramo] for _, dentro in utiles])] = np.nan
-        visto = vista[:, tramo]
-        imagen[:, tramo][visto] = np.nanmedian(pila[:, visto], axis=0)
+        pila = []
+        for columnas, foto, dentro in capas:
+            desde, hasta = max(a, columnas.start), min(b, columnas.stop)
+            parte = slice(desde - columnas.start, hasta - columnas.start)
+            if desde < hasta and dentro[:, parte].any():
+                capa = np.full((len(vs), b - a, 3), SIN_VER, np.int16)
+                capa[:, desde - a : hasta - a][dentro[:, parte]] = foto[:, parte][dentro[:, parte]]
+                pila.append(capa[visto])
+        # Al ordenar, lo que no se ve queda al final. Con np.nanmedian se tarda el doble.
+        pila = np.sort(np.stack(pila, axis=-1), axis=-1)
+        cuantos = (pila < SIN_VER).sum(axis=-1, keepdims=True)
+        medias = [np.take_along_axis(pila, k, -1) for k in ((cuantos - 1) // 2, cuantos // 2)]
+        imagen[:, a:b][visto] = (sum(medias) // 2)[..., 0]
     return Ortofoto(
         imagen,
         vista,
@@ -408,6 +475,7 @@ def localizar_marcas(
                     camara = pista.camaras[i].a_escala(fotos.escala)
                     candidatas.append((camara.ver(pista.forma, np.array([[u, medio]]))[0, 0], i))
             uv = _rejilla(u + desvios, zona.calle * ANCHO_CALLE + alturas)
+            xyz = pista.forma.a_mundo_con_altura(uv)
             usados: set[int] = set()
             for sitio in np.linspace(0.2, 0.8, FOTOS_POR_MARCA) * ancho:
                 cerca = sorted(
@@ -416,7 +484,7 @@ def localizar_marcas(
                 for _, i in cerca[:3]:
                     if i in usados:
                         continue
-                    franja, dentro = _recortar(fotos, pista, i, uv)
+                    franja, dentro = _recortar(fotos, pista, i, xyz)
                     if not dentro.all():
                         continue
                     perfil = _perfil(franja)
@@ -540,9 +608,8 @@ def _comprobar(pista, inicial, giro, puntos, tamano, observaciones) -> dict[int,
     return errores
 
 
-def medir_video(info: InfoVideo) -> Medida:
-    """Pista en metros y zona de entrega, a partir de un vídeo grabado girando el móvil."""
-    tamano = (info.ancho, info.alto)
+def preparar(info: InfoVideo) -> Toma:
+    """Giro de la cámara, fotogramas reducidos y puntos de línea, en píxeles del vídeo."""
     giro = estimar_giro(info)
     fotos = cargar_fotos(info, fotogramas_clave(info.timestamps, SEPARACION_FOTOS))
     puntos = {}
@@ -550,6 +617,12 @@ def medir_video(info: InfoVideo) -> Medida:
         p = detectar_puntos(imagen)
         p.px = (p.px + 0.5) / fotos.escala - 0.5
         puntos[i] = p
+    return Toma(info, giro, fotos, puntos, (info.ancho, info.alto))
+
+
+def medir_sin_plano(toma: Toma) -> Medida:
+    """Pista en metros y zona de entrega, deducidas de las líneas y las marcas."""
+    giro, fotos, puntos, tamano = toma.giro, toma.fotos, toma.puntos, toma.tamano
     pista = inicial = ajustar_pista(giro, puntos, tamano)
 
     observaciones: list[Observacion] = []

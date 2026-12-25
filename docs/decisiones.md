@@ -41,26 +41,33 @@ directo y página web o aplicación móvil.
 
 ## 1. Estado actual
 
-*Actualizado: 2026-12-24*
+*Actualizado: 2026-12-25*
 
 - **F1 Entorno**: terminada. Paquete, CLI, CI, hooks, plantillas y `relevos info`.
 - **Cambio de enfoque** (#52): análisis automático sin platillos. Diseño en la
   [spec](superpowers/specs/2026-12-23-analisis-automatico-design.md).
 - **F3 Cámara y pista** (#53, #54): `relevos pista` mide la pista y localiza la zona sin ayuda. Cumple
   el control de precisión en los dos primeros vídeos: al medir calles que no se usan en el ajuste, el
-  peor fallo es de 0,17 m (vídeo 1) y 0,27 m (vídeo 2, en la calle más alejada). Marcas anotadas a
-  mano lo confirman. Tarda de 2 a 4 minutos por vídeo.
-- **Control por calle** (#63) y **cámara corregida** (#61): los vídeos 1 a 4 cumplen el control en la calle
-  de los atletas. El error es de 0,14 m en el 1, 0,07 m en el 2, 0,19 m en el 3 y 0,18 m en el 4.
-- **Sin medida**: el vídeo 5, en el que no se llegan a ajustar las líneas (§5).
-- **Lente** (#61): el tramo de curva cerrado de los vídeos 3 y 4 sale porque no se corrige la distorsión de
-  la lente. El ajuste actual sigue sin corregirla.
-- **Pista conocida**: con el plano ya se encuentra la cámara, la posta y la calle (#67, #68), pero
-  `relevos pista` todavía no lo usa.
-- **Siguiente**: medir la zona con el plano cuando encaja con el vídeo (#69).
-  Después, F4 Atletas (#22), que necesita su plan.
-- **Vídeos**: hay cinco en `data/`, grabados con el móvil en mano (cuatro a 720p y 60 fps, y uno a 4K y
-  30 fps).
+  peor fallo es de 0,17 m (vídeo 1) y 0,27 m (vídeo 2 entero, en la calle más alejada). Marcas anotadas a
+  mano lo confirman.
+- **Pista conocida** (#67, #68, #69): `relevos pista` prueba primero los planos de `pistas/`. Si ninguno encaja,
+  usa el método de D-04 y dice por qué. Así salen los seis vídeos:
+
+| Vídeo | Método | Error en la calle de los atletas | Número de calle | Tiempo |
+|---|---|---|---|---|
+| 1 | plano, 1.ª posta | 0,06 m | no seguro | 3 min 7 s |
+| 2 | sin plano | 0,04 m | desde la cámara | 3 min 6 s |
+| 3 | plano, 1.ª posta | 0,04 m | seguro | 2 min 5 s |
+| 4 | plano, 1.ª posta | 0,14 m | seguro | 3 min 11 s |
+| 5 | sin medida | sin dato | sin dato | 3 min 14 s |
+| 6 | plano, 1.ª posta | 0,02 m | no seguro | 2 min 19 s |
+
+- **Sin plano**, el ajuste sigue sin corregir la distorsión de la lente (#61, §5).
+- **Siguiente**: acelerar los vídeos largos y en 4K (#74) y F4 Atletas (#22), que necesita su plan.
+- **Vídeos**: hay seis en `data/`, grabados con el móvil en mano (cinco a 720p y 60 fps, y uno a 4K y
+  30 fps). Al 2, el de 4K, se le quitan los 6 primeros segundos el 2026-12-25; lo que se dice de él antes de
+  esa fecha es del vídeo entero, que queda en `data/originales/`. Los seis se han usado para diseñar el
+  método: falta probarlo con uno nuevo (#7).
 
 ## 2. Hoja de ruta
 
@@ -68,7 +75,7 @@ directo y página web o aplicación móvil.
 |---|---|---|
 | F1 Entorno | Esqueleto, CI, hooks, plantillas, `relevos info` | #1-#4, #34, #37 (cerradas) |
 | F2 Grabación | Más vídeos reales, con la marca apuntada en alguno | #7 |
-| F3 Cámara y pista | Giro de la cámara, líneas, pista en metros y zona | #53, #54 |
+| F3 Cámara y pista | Giro de la cámara, líneas, pista en metros, zona y pistas conocidas | #53, #54, #61, #63, #67-#69, #74 |
 | F4 Atletas | Detección, papeles, trayectorias y velocidad | #22, #23 |
 | F5 Marca y eventos | Marca, arranque, pase y medidas de la entrega | #24, #17, #18 |
 | F6 Recomendación y salida | Cuánto mover la marca y `relevos analizar` | #19, #21 |
@@ -105,7 +112,8 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 - **Cámara torcida** (#61): el giro calculado con el fondo se desvía cerca de 1° a lo largo del vídeo,
   y quien graba puede desplazarse varios decímetros. Al ajustar con las marcas se añade una corrección
   suave de giro y posición, con un nudo cada 12° girados. Va sujeta: con más libertad se adapta a las
-  marcas usadas y falla en las demás calles.
+  marcas usadas y falla en las demás calles. Con el plano de la pista se corrige cada fotograma, porque
+  también cuentan los puntos del suelo y del fondo que se repiten entre fotogramas (D-12).
 - **Descartado**: trípode; comparar cada vídeo con un fotograma de referencia.
 
 ### D-03 · Coordenadas de pista
@@ -124,7 +132,7 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
   la zona: la línea central está a 20 m del inicio y a 10 m del final. Se ajusta con unas calles y se
   comprueba con las demás. El lado de 20 m da el sentido de carrera. Vale para cualquiera de las tres
   postas: no se supone el lugar, ni el color o la forma de las marcas.
-  Si el plano de una pista conocida encaja, se usa en lugar de este ajuste (D-12).
+  Este ajuste solo se usa si no hay plano de la pista o no encaja con el vídeo (D-12).
   Si al imponer las marcas las líneas de calle encajan bastante peor, no eran las de la zona y no hay
   medida. Tampoco la hay si no se puede saber el sentido, o si el giro del móvil es claro y contradice
   a las marcas: en una pista con las marcas anteriores a 2018 y la línea central borrada, los 20 y 10 m
@@ -221,12 +229,19 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 
 - **Decisión**: si en una carpeta `pistas/` hay un plano que encaja con el vídeo, la forma de la pista no se
   ajusta: se toma del plano. Las marcas de cada posta y calle se calculan con el reglamento, y con ellas se
-  comprueba el encaje. Si no encaja, se usa el método de D-04. El
-  [diseño](superpowers/specs/2026-12-24-pista-conocida-design.md) está aprobado. Ya se leen los planos
-  (#67) y se encuentran la cámara, la posta y la calle (#68), pero `relevos pista` todavía no los usa.
+  comprueba el encaje. Si no encaja, se avisa del motivo y se usa el método de D-04. El detalle está en el
+  [diseño](superpowers/specs/2026-12-24-pista-conocida-design.md).
+- **Cuándo se acepta**: una calle vale si sus marcas quedan a 0,3 m o menos de su sitio, situado con las demás
+  calles. Hacen falta tres calles comprobadas, que cumpla más de la mitad y que casen más marcas de las que
+  sobran. Si otra posta o cuenta explica casi lo mismo y pone la zona en otro sitio, no se usa el plano. Tampoco
+  si las calles no miden 1,22 m. Una marca nítida que no casa, pero queda a menos de 1,5 m de un sitio de su calle,
+  cuenta como fallo de esa calle. La zona de una calle sin marcas claras sale solo del plano, y se avisa.
+- **Número de calle**: con el plano, la calle 1 es la de dentro. Si otra cuenta encaja casi igual, las calles se
+  cuentan desde la cámara, empezando por la primera que se mide, y se avisa. La zona es la misma en los dos casos.
 - **Cuenta de calles**: las líneas que se ven tienen que caber en el plano. Entre las cuentas posibles, primero
-  gana la que mejor explica las líneas y después, la que explica más marcas. No valen las que llevan la cámara de
-  una curva a una recta: las líneas ya dicen en cuál está.
+  gana la que mejor explica las líneas y después, la que explica más marcas y las deja más cerca de su sitio. Que
+  una posta lleve la cámara de una curva a una recta solo sirve para desempatar: en plena curva las líneas no
+  dicen en qué punto se está, y descartarla por eso perdía la posta buena del vídeo 4.
 - **Lado**: en plena recta, grabar desde dentro o desde fuera explica igual las líneas. Lo deciden las marcas.
 - **Motivo**: los vídeos se graban siempre en la misma pista. Al ajustar la forma y la cámara a la vez, los
   errores de la cámara se convertían en rectas y curvas que no existen.
@@ -255,9 +270,14 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Cambio de color admisible del suelo en las calles que no se distinguen | 3 (a y b de Lab), a 1,5 m a cada lado de la marca | D-04, `zona.py` |
 | Color que puede perder el suelo por la sombra o la bruma | Hasta quedar en 0,6 veces el de otra calle | D-04, `zona.py` |
 | Giro mínimo del móvil para saber el sentido | 20° | D-04, `zona.py` |
-| Acierto mínimo de las líneas sobre el plano | 0,15 en el ajuste corto y 0,2 al final; al azar no pasa de 0,08 | D-12, `encaje.py` |
-| Lo que puede apartarse una marca de su sitio en el plano | 0,6 m al buscar la posta y 0,35 m después | D-12, `hipotesis.py` |
+| Acierto mínimo de las líneas sobre el plano | 0,15 en el ajuste corto y 0,2 después; al azar no pasa de 0,08 | D-12, `encaje.py` |
+| Lo que puede apartarse una marca de su sitio en el plano | 0,6 m al buscar la posta y 0,45 m al comprobar | D-12, `hipotesis.py` |
 | Marcas mínimas para reconocer la posta | 3 | D-12, `hipotesis.py` |
+| Distancia a la que una marca nítida contradice a su calle | 1,5 m | D-12, `hipotesis.py` |
+| Calles comprobadas para aceptar el plano | 3, y que cumpla más de la mitad | D-12, `hipotesis.py` |
+| Nota de cada posta y cuenta de calles | Peso de sus marcas, menor cuanto más se apartan, más 20 por el acierto de las líneas | D-12, `hipotesis.py` |
+| Ventaja para dar por seguro el número de calle | 0,5 de nota | D-12, `hipotesis.py` |
+| Cámaras y postas que se ajustan hasta el final | 4 y 4 | D-12, `encaje.py` e `hipotesis.py` |
 | Punto del pase objetivo (`L`) | 20 m | D-08 |
 | Zona objetivo del pase | 15-20 m | D-09 |
 | Distancia libre objetivo (`d_libre`) | 1,2 m | D-08 |
@@ -269,8 +289,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 
 - ¿Se mantiene la precisión en otras pistas y postas? Los pesos del ajuste se eligieron con solo dos
   vídeos, de la misma pista. (#7)
-- ¿Hay un sesgo común a todas las calles? En el vídeo a 4K, los tres tramos de 10 m anotados a mano salen
-  entre 0,07 y 0,13 m cortos. En el otro no hay distancias anotadas. (#7)
+- ¿Hay un sesgo común a todas las calles? En el vídeo 2 entero, los tres tramos de 10 m anotados a mano salen
+  entre 0,07 y 0,13 m cortos; recortado, entre 0,03 y 0,05. En el otro no hay distancias anotadas. (#7)
 - ¿Generaliza la corrección de la cámara? Su peso se ha elegido con los mismos cuatro vídeos, y empeora
   algo los que ya iban bien: 0,07 m a 0,14 en el 1 y 0,04 a 0,19 en el 3. (#7, #61)
 - ¿Cómo corregir la lente cuando no hay plano de la pista? Con una distorsión de -0,03, el error en la calle
@@ -282,7 +302,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   sintética así, con solo las líneas, 30 m salen entre 27 y 29; con el bordillo a 4 m, salen 30,0. (#61)
   La lente no es la causa: con distorsiones de -0,03 y -0,06 las líneas encajan igual o peor. Que la pista
   quede demasiado lejos sigue siendo lo más probable, sin confirmar.
-- ¿Se puede bajar de 2-4 minutos por vídeo? Lo más lento es emparejar el fondo y repetir ajustes.
+- ¿Se puede tardar menos? Son de 2 a 3 minutos y pico por vídeo, y eran casi 8 en el 2, que es 4K, con 12 segundos.
+  Sin los 6 primeros tarda 3 min 6 s y mide las mismas calles. Falta ver si vale para otros vídeos. (#74)
 - ¿Cuánto falsea las medidas que quien graba se desplace despacio? En un vídeo sintético, moverse 1 m
   en 4 s no se detecta y da 0,6° de error en el giro. En el vídeo 3, un mismo punto de la pista cambia
   23 cm a lo ancho entre el principio y la mitad del vídeo. (#54, #61)
@@ -295,8 +316,10 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   2024, 36,50 y 84,4 m. Se decide midiendo entre los bordes interiores de las dos rectas: 72,2 o 73,0 m. (#61)
 - ¿Se confunden los colores con el sol bajo? Una raya blanca con luz muy cálida puede salir amarilla. La
   referencia podría ser la línea de calle, que es blanca y sale en la misma imagen. (#69)
-- ¿Por qué no encaja el plano en los vídeos 2 y 5? Son los grabados desde más lejos. En el 2 se cuenta una calle
-  de menos y en el 5 la cámara no se ajusta bien. (#61)
+- ¿Por qué no encaja el plano en los vídeos 2 y 5? Son los grabados desde más lejos. En el 2 entero quedaban
+  12 marcas sin sitio en el plano y casaban 10; recortado no se ven marcas suficientes. En el 5 solo cumple una calle de tres. (#7)
+- ¿Cómo asegurar el número de calle si no se ven los bordes de la pista? En los vídeos 1 y 6 otra cuenta encaja
+  casi igual. La zona no cambia, pero la calle se da contada desde la cámara. (#69)
 
 ## 6. Bitácora
 
@@ -346,3 +369,14 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   fallan 0,02 m como mucho. En el vídeo 1 sale la misma cámara que en la prueba previa, sin usar aún las marcas.
   En una pista azul, una raya blanca nítida salía amarilla: ahora se descuenta cuánto aclara. La revisión
   encuentra que, con un solo tipo de marca a la vista, podía ir delante una posta que cambiaba la cámara de sitio.
+- **2026-12-25** — `relevos pista` mide con el plano cuando encaja (#69, D-12): los vídeos 1, 3, 4 y 6. Al probarlo,
+  el 4 se rechazaba por un filtro añadido en la revisión de #68, y el 1 elegía una cuenta con una calle de más. Se
+  corrigen las dos cosas. En el vídeo 6, dos marcas anotadas a mano quedan a 0,09 m o menos de su sitio en el plano.
+- **2026-12-25** — Se recorta el tiempo de búsqueda (#69). El vídeo 2 pasa aun así de 5 minutos: el usuario lo acepta
+  y pide probar a cambiar la duración del vídeo en otra issue (#74).
+- **2026-12-25** — La revisión de #69 encuentra que una calle con las marcas a más de 0,45 m de su sitio se daba por
+  buena, como si no se pudiera comprobar. Ahora se descarta. También se avisa de las calles que salen solo del plano.
+- **2026-12-25** — El usuario recorta los 6 primeros segundos del vídeo 2. Exportado a 720p, la zona solo sale en
+  las calles 1 a 4 y falta la 7, la de los atletas. Con el mismo recorte en 4K salen las ocho, con 0,04 m de
+  error en la 7, y tarda 3 min 6 s en vez de 7 min 48 s. Se queda el de 4K. No se ha separado si a la versión
+  de 720p la estropea la resolución o la compresión.

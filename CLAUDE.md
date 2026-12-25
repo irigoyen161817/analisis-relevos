@@ -65,10 +65,10 @@ mensaje a stderr y código 1. Las salidas `--json` usan `ensure_ascii=False, all
 Hechos: `camara.py` (rotación y focal de cada fotograma con el fondo), `lineas.py` y
 `pista.py` (un solo ajuste de la pista a las líneas de calle, con escala por el ancho de 1,22 m
 y las marcas de zona a 20 y 10 m de la línea central),
-`zona.py` (vista cenital, marcas de la zona y `medir_video`, que lo une todo), `dibujo.py` y
-`conocidas.py` (planos de pistas conocidas y sitio de cada marca), `encaje.py` (cámara de cada
-fotograma sobre un plano) e `hipotesis.py` (posta y número de calle); estos tres aún no se usan al
-medir (D-12).
+`zona.py` (vista cenital, marcas de la zona y `medir_sin_plano`), `dibujo.py`, `conocidas.py` (planos
+de pistas conocidas y sitio de cada marca), `encaje.py` (cámara de cada fotograma sobre un plano),
+`hipotesis.py` (posta, número de calle y `medir_con_plano`) y `medida.py` (`medir_video`: prueba los
+planos de `pistas/` y, si ninguno encaja, mide sin plano; D-12).
 Previstos: `atletas.py` (YOLO-pose y trayectorias),
 `eventos.py` (marca, arranque y pase) y `marca.py` (cuánto moverla). El vídeo
 puede ser de cualquier posta: no suponer el lugar ni la forma. El detalle está en D-02 a D-10.

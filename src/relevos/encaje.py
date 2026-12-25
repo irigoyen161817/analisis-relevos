@@ -13,11 +13,11 @@ import cv2
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.sparse import coo_matrix
-from scipy.spatial.transform import Rotation
+from scipy.spatial.transform import Rotation, Slerp
 
 from relevos.camara import ANCHO_ANALISIS, GiroCamara
 from relevos.conocidas import PistaConocida
-from relevos.geometria import rotacion_mirando
+from relevos.geometria import Camara, rotacion_mirando
 from relevos.lineas import PuntosLinea
 from relevos.pista import (
     BRAZO_TIPICO,
@@ -25,6 +25,7 @@ from relevos.pista import (
     ERROR_PULSO,
     ERRORES_MAXIMOS,
     PERALTE_TIPICO,
+    PistaMedida,
     semillas,
 )
 from relevos.zona import Fotos
@@ -42,6 +43,7 @@ ESCALAS_ALTURA = np.arange(0.84, 1.2, 0.01)
 PIXELES_ENTRE_LINEAS = 7.0
 ANGULO_MAXIMO = 0.35
 VUELTAS_AJUSTE = 12
+DUDA_SITIO = 3.0
 
 # Incógnitas comunes; después van tres giros y dos desplazamientos por fotograma.
 ALTURA, SEPARACION, SITIO, FOCAL, DISTORSION, BRAZO, PERALTE = range(7)
@@ -59,6 +61,8 @@ EN_CURVA, EN_RECTA = (0.18, 0.5, 0.82), (0.05, 0.28, 0.5, 0.72, 0.94)
 # Calles que pueden quedar entre el borde y la primera línea que se distingue.
 CALLES_SIN_VER = (0, 2)
 ELEGIDOS, ELEGIDOS_IGUALES = 10, 2
+# Los que se ajustan hasta el final. Al medir se usan tres.
+FINALISTAS = 4
 PASO_FOTOGRAMAS = 3
 # Con puntos al azar no pasa de 0,08; en los vídeos en los que se ven líneas, de 0,27 en adelante.
 ACIERTO_INICIAL, ACIERTO_MINIMO = 0.15, 0.2
@@ -134,8 +138,17 @@ class Encaje:
         xy, baja = _al_suelo(
             rayos, self.rotaciones[fotograma], self.movimientos[fotograma], x, self
         )
-        s, v = self.plano.a_calles(_al_plano(xy, _ejes(x, self)))
+        s, v = self.en_el_plano(xy)
         return np.where(baja, s, np.nan), np.where(baja, v, np.nan)
+
+    def en_el_plano(self, xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(s, v) de cada punto en ejes locales."""
+        return self.plano.a_calles(_al_plano(xy, _ejes(_incognitas(self, 1.0), self)))
+
+    def a_local(self, s, v) -> np.ndarray:
+        """Ejes locales de un punto del plano."""
+        origen, direcciones = _ejes(_incognitas(self, 1.0), self)
+        return (self.plano.a_mundo(s, v) - origen) @ direcciones.T
 
 
 def emparejar(fotos: Fotos, fotogramas: Sequence[int], saltos=SALTOS) -> np.ndarray:
@@ -395,11 +408,13 @@ def ajustar(
     topes: Sequence[float],
     final: bool = False,
     vueltas: int = VUELTAS_AJUSTE,
+    duda_sitio: float = DUDA_SITIO,
 ) -> Encaje:
     """Afina la cámara con los fotogramas `usados`, sin mover los demás.
 
     Repite el ajuste con cada tope: los metros a los que un punto deja de contar para su línea.
-    `final` supone ya la focal y la distorsión habituales en un móvil.
+    `final` supone ya la focal y la distorsión habituales en un móvil. `duda_sitio` son los metros
+    que puede cambiar `s`: las líneas casi no la fijan, y con las marcas casadas no se suelta.
     """
     usados = np.array(usados)
     n = len(usados)
@@ -427,6 +442,7 @@ def ajustar(
         else np.array([[1.6, 0.4], [0, 1.0], [0, 3.0], [1.0, 0.25], [0.0, 0.2]])
     )
     tipicos = np.vstack([tipicos, [0.4, 0.2], [0.007, 0.003]])
+    tipicos[SITIO, 1] = duda_sitio
 
     x = _incognitas(encaje, datos.focal)
     rotaciones, movimientos = encaje.rotaciones[usados], encaje.movimientos[usados]
@@ -631,7 +647,10 @@ def _probar(arranque: _Arranque, datos: Datos) -> _Arranque:
 
 
 def _crecer(arranque: _Arranque, datos: Datos) -> Encaje:
-    """Ajusta los fotogramas de la semilla y va añadiendo los de los lados."""
+    """Ajusta los fotogramas de la semilla y va añadiendo los de los lados.
+
+    Lo deja en cuanto baja del acierto mínimo: esos son los más lentos y no se recuperan.
+    """
     giros, ultimo = datos.rotaciones, len(datos.fotogramas) - 1
     rumbos = _rumbos(giros)
     desde, hasta = arranque.limites
@@ -644,7 +663,7 @@ def _crecer(arranque: _Arranque, datos: Datos) -> Encaje:
         a, b = medio - 7, medio + 7
     encaje = ajustar(arranque.encaje, datos, range(a, b + 1), (0.45, 0.3), vueltas=10)
     encaje = _recontar(encaje, datos, range(a, b + 1))
-    while a > 0 or b < ultimo:
+    while (a > 0 or b < ultimo) and encaje.acierto >= ACIERTO_MINIMO:
         rotaciones, movimientos = encaje.rotaciones.copy(), encaje.movimientos.copy()
         nuevo_a, nuevo_b = max(a - PASO_FOTOGRAMAS, 0), min(b + PASO_FOTOGRAMAS, ultimo)
         for vecino, nuevos in ((a, range(nuevo_a, a)), (b, range(b + 1, nuevo_b + 1))):
@@ -654,8 +673,14 @@ def _crecer(arranque: _Arranque, datos: Datos) -> Encaje:
         a, b = nuevo_a, nuevo_b
         encaje = replace(encaje, rotaciones=rotaciones, movimientos=movimientos)
         encaje = ajustar(encaje, datos, range(a, b + 1), (0.35,), vueltas=6)
-    encaje = _recontar(encaje, datos, range(ultimo + 1))
-    return ajustar(encaje, datos, range(ultimo + 1), (0.35, 0.2, 0.12), final=True)
+    return encaje
+
+
+def _rematar(encaje: Encaje, datos: Datos) -> Encaje:
+    """Último ajuste, con todos los fotogramas."""
+    todos = range(len(datos.fotogramas))
+    encaje = _recontar(encaje, datos, todos)
+    return ajustar(encaje, datos, todos, (0.35, 0.2, 0.12), final=True)
 
 
 def _iguales(uno: Encaje, otro: Encaje) -> bool:
@@ -665,6 +690,15 @@ def _iguales(uno: Encaje, otro: Encaje) -> bool:
         and abs(uno.altura - otro.altura) < 0.05
         and abs(uno.v - otro.v) < 0.3
     )
+
+
+def _distintos(encajes: Sequence[Encaje]) -> list[Encaje]:
+    """Los que llegan al acierto mínimo, de mejor a peor y sin repetidos."""
+    distintos: list[Encaje] = []
+    for encaje in sorted(encajes, key=lambda e: -e.acierto):
+        if encaje.acierto >= ACIERTO_MINIMO and not any(_iguales(encaje, d) for d in distintos):
+            distintos.append(encaje)
+    return distintos
 
 
 def encajar(
@@ -691,27 +725,74 @@ def encajar(
     ]
     arranques = _arranques(plano, datos[0].fotogramas, rotaciones, datos[0].focal, encontradas)
 
-    def repartir(funcion, lista, mapa):
-        return list(mapa(funcion, lista, [datos[a.semilla] for a in lista]))
-
     def buscar(mapa):
         elegidos: list[_Arranque] = []
         probados = [
-            a for a in repartir(_probar, arranques, mapa) if a.encaje.acierto >= ACIERTO_INICIAL
+            a
+            for a in mapa(_probar, arranques, [datos[a.semilla] for a in arranques])
+            if a.encaje.acierto >= ACIERTO_INICIAL
         ]
         for a in sorted(probados, key=lambda a: -a.encaje.acierto):
             repetidos = sum(a.tipo == otro.tipo for otro in elegidos)
             if len(elegidos) < ELEGIDOS and repetidos < ELEGIDOS_IGUALES:
                 elegidos.append(a)
-        return repartir(_crecer, elegidos, mapa)
+        suyos = [datos[a.semilla] for a in elegidos]
+        crecidos = list(mapa(_crecer, elegidos, suyos))
+        finalistas = _distintos(crecidos)[:FINALISTAS]
+        de_cada = {id(e): d for e, d in zip(crecidos, suyos, strict=True)}
+        return list(mapa(_rematar, finalistas, [de_cada[id(e)] for e in finalistas]))
 
     if procesos > 1:
         with ProcessPoolExecutor(procesos) as grupo:
-            encajes = buscar(grupo.map)
-    else:
-        encajes = buscar(map)
-    distintos: list[Encaje] = []
-    for encaje in sorted(encajes, key=lambda e: -e.acierto):
-        if encaje.acierto >= ACIERTO_MINIMO and not any(_iguales(encaje, d) for d in distintos):
-            distintos.append(encaje)
-    return distintos
+            return _distintos(buscar(grupo.map))
+    return _distintos(buscar(map))
+
+
+def residuo_de_lineas(encaje: Encaje, datos: Datos) -> float:
+    """Mediana de la distancia, en metros, de los puntos cercanos a su línea del plano."""
+    lectura = _leer_lineas(
+        _incognitas(encaje, datos.focal),
+        encaje.rotaciones,
+        encaje.movimientos,
+        datos.lineas,
+        datos.focal,
+        np.array(datos.tamano) / 2,
+        encaje,
+    )
+    cerca = lectura.vale & (lectura.distancia < ALCANCE_ACIERTO)
+    return float(np.median(lectura.fallo[cerca])) if cerca.any() else np.inf
+
+
+def como_pista(
+    encaje: Encaje,
+    giro: GiroCamara,
+    tiempos: np.ndarray,
+    tamano: tuple[int, int],
+    residuo: float,
+) -> PistaMedida:
+    """El encaje en las coordenadas `u` y `v` del resto del programa, con una cámara por fotograma.
+
+    Entre dos fotogramas ajustados se reparte la corrección del giro y del sitio según el tiempo.
+    """
+    plano, claves = encaje.plano, encaje.fotogramas
+    borde = plano.calles * plano.ancho_calle if encaje.lado > 0 else 0.0
+    forma = plano.forma_desde(encaje.s, encaje.lado, encaje.lado * (encaje.v - borde))
+    # La altura se mide desde el borde de fuera, que está más alto, y la pista baja al alejarse.
+    altura = encaje.altura - encaje.peralte * borde
+    forma = replace(forma, peralte=-encaje.lado * encaje.peralte)
+
+    marcas = tiempos[claves]
+    dentro = np.clip(tiempos, marcas[0], marcas[-1])
+    correccion = np.swapaxes(giro.rotaciones[claves], 1, 2) @ encaje.rotaciones
+    if len(claves) > 1:
+        correccion = Slerp(marcas, Rotation.from_matrix(correccion))(dentro).as_matrix()
+    rotaciones = giro.rotaciones @ correccion
+    movido = np.column_stack([np.interp(dentro, marcas, m) for m in encaje.movimientos.T])
+    posiciones = encaje.brazo * _unitarios(rotaciones[:, 2, :2]) + movido
+    escala = tamano[0] / ANCHO_ANALISIS
+    centro = (tamano[0] / 2, tamano[1] / 2)
+    camaras = [
+        Camara(altura, r, encaje.focal * escala, centro, tuple(p), encaje.distorsion)
+        for r, p in zip(rotaciones, posiciones, strict=True)
+    ]
+    return PistaMedida(forma, camaras, giro.fiable, residuo, plano.calles, np.zeros(0))

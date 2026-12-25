@@ -3,14 +3,17 @@ import pytest
 from sintetico import CALLES, avanzar, crear_escena, mixta, separacion_de_medida, zonas_de
 
 from relevos.geometria import ANCHO_CALLE, Camara, FormaPista, rotacion_mirando
+from relevos.medida import medir_video
 from relevos.pista import ErrorPista, Observacion, PistaMedida
 from relevos.video import info_video
 from relevos.zona import (
     DETALLE,
+    Fotos,
     Marca,
     Medida,
     Ortofoto,
     Zona,
+    _recortar,
     buscar_marcas,
     cargar_fotos,
     crear_ortofoto,
@@ -18,7 +21,6 @@ from relevos.zona import (
     error_de_zona,
     exigir_calles,
     localizar_marcas,
-    medir_video,
     reconocer_zonas,
     sentido_del_giro,
 )
@@ -283,6 +285,31 @@ def vista_pintada(suelos, distinguidas):
     imagen = np.clip(imagen + ruido, 0, 255).astype(np.uint8)
     vista = np.ones(imagen.shape[:2], bool)
     return Ortofoto(imagen, vista, -300 * DETALLE, v0, len(suelos), distinguidas)
+
+
+def test_la_vista_cenital_es_la_mediana_de_lo_que_ve_cada_fotograma():
+    # Ruido, para que se note cualquier píxel perdido; una cámara mira de lado y ve poca pista.
+    forma, rng = FormaPista(5.0, (-1 / 37,)), np.random.default_rng(0)
+    camaras = [
+        Camara(1.6, rotacion_mirando(np.radians(giro), np.radians(8), 0.0), 300.0, (160, 90))
+        for giro in (-50, -10, 0, 12, 75)
+    ]
+    fotos = Fotos({i: rng.integers(0, 256, (180, 320, 3), np.uint8) for i in range(5)}, 1.0)
+    pista = PistaMedida(forma, camaras, np.ones(5, bool), 0.0, 4, np.zeros(0))
+    orto = crear_ortofoto(fotos, pista, calles_de_mas=0)
+
+    alto, ancho = orto.vista.shape
+    us, vs = orto.u0 + np.arange(ancho) * DETALLE, orto.v0 + np.arange(alto) * DETALLE
+    xyz = forma.a_mundo_con_altura(np.stack(np.meshgrid(us, vs), axis=-1))
+    capas = []
+    for i in range(5):
+        foto, dentro = _recortar(fotos, pista, i, xyz)
+        capas.append(np.where(dentro[..., None], foto, np.nan))
+    vista = np.isfinite(capas).any(axis=(0, 3))
+    assert 0 < vista.sum() < vista.size
+    assert (orto.vista == vista).all()
+    esperada = np.nanmedian(np.array(capas)[:, vista], axis=0).astype(np.uint8)
+    assert (orto.imagen[vista] == esperada).all() and not orto.imagen[~vista].any()
 
 
 def test_una_raya_en_el_seto_no_es_una_marca():

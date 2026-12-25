@@ -19,6 +19,8 @@ CADA = 3
 SALTOS = (1, 2, 4)
 LINEAS_POR_FOTOGRAMA = 400
 AZAR_POR_FOTOGRAMA = 60
+PISTA, CESPED, CIELO = (142, 128, 122), (60, 110, 80), (230, 190, 150)
+TINTAS = {"amarillo": (40, 200, 235), "blanco": (235, 235, 235)}
 
 
 @dataclass
@@ -154,3 +156,53 @@ def toma_plano(
     toma.puntos = {int(i): _puntos_de_linea(toma, i, rng) for i in fotogramas}
     toma.parejas = _parejas(toma, fotogramas, rng)
     return toma
+
+
+def pintar(toma: Toma, posta: int, colores=("amarillo", "blanco", "amarillo"), plano=None):
+    """Fotogramas de la toma con la pista, sus líneas y las marcas de una posta.
+
+    `plano` es el de las marcas, si no son las que tocan en la pista de la toma.
+    """
+    pista = toma.plano
+    marcas = [
+        (calle, (plano or pista).marca(calle, posta, n), TINTAS[color])
+        for calle in range(1, pista.calles + 1)
+        for n, color in enumerate(colores)
+    ]
+    ancho, alto = toma.tamano
+    px = np.stack(np.meshgrid(np.arange(ancho), np.arange(alto)), axis=-1).astype(float)
+    origen, derecha, frente = _ejes(pista, toma.s, toma.v)
+    rng = np.random.default_rng(0)
+    imagenes = {}
+    for i in toma.puntos:
+        camara = toma.camaras[i]
+        imagen = np.full((alto, ancho, 3), CIELO, np.float32)
+        llano = camara.al_suelo(px) - camara.posicion
+        lejos = np.linalg.norm(llano, axis=-1)
+        suelo = lejos < 60
+        llano = llano[suelo]
+        xy = llano
+        for _ in range(3):
+            v = pista.separacion(origen + (xy + camara.posicion) @ np.array([derecha, frente]))
+            xy = llano * (1 - _alto(pista, v) / camara.altura)[:, None]
+        s, v = pista.a_calles(origen + (xy + camara.posicion) @ np.array([derecha, frente]))
+        # Tamaño de un píxel en el suelo: sin él, las líneas lejanas saldrían a trozos.
+        huella = lejos[suelo] ** 2 / camara.altura / camara.focal
+        color = np.empty((len(s), 3), np.float32)
+        color[:] = CESPED
+        color[(v > -0.3) & (v < pista.calles * pista.ancho_calle + 0.3)] = PISTA
+
+        def raya(distancia, grueso, tinta, donde, huella=huella, color=color):
+            parte = np.clip((grueso / 2 + huella / 2 - abs(distancia)) / huella, 0, 1) * donde
+            color += parte[:, None] * (np.array(tinta) - color)
+
+        for calle, sitio, tinta in marcas:
+            fuera = abs(v - (calle - 0.5) * pista.ancho_calle)
+            salto = (s - sitio + pista.vuelta / 2) % pista.vuelta - pista.vuelta / 2
+            raya(salto, 0.06, tinta, (fuera < 0.55) & (abs(salto) < 1))
+        for linea in range(pista.calles + 1):
+            raya(v - linea * pista.ancho_calle, 0.05, TINTAS["blanco"], True)
+        imagen[suelo] = color
+        imagen += rng.normal(0, 3, imagen.shape)
+        imagenes[i] = np.clip(imagen, 0, 255).astype(np.uint8)
+    return imagenes

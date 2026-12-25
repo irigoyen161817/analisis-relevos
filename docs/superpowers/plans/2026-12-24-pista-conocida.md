@@ -425,7 +425,7 @@ def cumple(hipotesis: Hipotesis, errores: dict[int, float]) -> bool
 def medir_con_plano(plano, toma: Toma, procesos=1) -> tuple[Medida | None, str]     # medida, o el motivo
 ```
 
-- [ ] **Paso 1: tests** del control, rápidos:
+- [x] **Paso 1: tests** del control, rápidos:
 
 ```python
 def test_el_error_de_una_calle_no_la_tiene_en_cuenta():
@@ -445,8 +445,8 @@ def test_en_la_medida_con_plano_solo_faltan_las_calles_que_no_cumplen():
   `test_otra_pista_no_se_acepta` (toma de un plano con radio 30 y recta 104,8, medida con `PLANO`: `None` y un
   motivo) y `test_sin_borde_a_la_vista_no_se_da_el_numero` (líneas 2 a 6: `numeros is None`).
 
-- [ ] **Paso 2:** fallan.
-- [ ] **Paso 3: implementar.**
+- [x] **Paso 2:** fallan.
+- [x] **Paso 3: implementar.**
   - El error de una calle es lo que más se apartan sus marcas nítidas (fuerza mayor de 5) tras quitar el
     desplazamiento común de las **demás** calles.
   - `medir_con_plano`: `emparejar` y `encajar`; con los tres mejores encajes, ortofoto y `ordenar_hipotesis`; las
@@ -457,8 +457,11 @@ def test_en_la_medida_con_plano_solo_faltan_las_calles_que_no_cumplen():
   - Para tener una `Camara` por fotograma, se interpolan la corrección de giro y el desplazamiento entre los del
     encaje. `PistaMedida` lleva `incognitas=np.zeros(0)`.
   - `Medida.zonas` son las del plano, no las vistas. Con plano, `sentido` es `lado`.
-- [ ] **Paso 4:** en verde, y `pytest -n 4 -m "not lento"`.
-- [ ] **Paso 5: commit** `[#69] Medir la zona con el plano y comprobarla`.
+- [x] **Paso 4:** en verde, y `pytest -n 4 -m "not lento"`.
+- [x] **Paso 5: commit** `[#69] Medir la zona con el plano y comprobarla`.
+
+**Cambios al hacerla:** los tests usan 16 fotogramas, no 30, porque tardaban 8 minutos. Una solución casi empatada
+que ponga la zona en otro sitio anula la medida. No se usa el plano si las calles no miden 1,22 m.
 
 ### Tarea 7: `medir_video` prueba primero los planos
 
@@ -470,28 +473,28 @@ def test_en_la_medida_con_plano_solo_faltan_las_calles_que_no_cumplen():
 **Produce:** en `zona.py`, `medir_sin_plano(toma: Toma) -> Medida`, el resto del `medir_video` actual. En `medida.py`,
 `medir_video(info: InfoVideo) -> Medida`.
 
-- [ ] **Paso 1: tests**, sustituyendo `preparar`, `medir_con_plano` y `medir_sin_plano` con `monkeypatch`:
+- [x] **Paso 1: tests**, sustituyendo `preparar`, `medir_con_plano` y `medir_sin_plano` con `monkeypatch`:
   - `test_sin_planos_se_usa_el_metodo_actual`: `medir_con_plano` no se llama.
   - `test_si_el_plano_encaja_no_se_busca_mas`: `medir_sin_plano` no se llama.
   - `test_si_no_encaja_se_avisa_y_se_usa_el_metodo_actual`: un aviso con el alias y el motivo.
   - `test_un_plano_roto_no_impide_medir`: el aviso de `buscar_planos` llega a `Medida.avisos`.
   - `test_si_fallan_los_dos_se_explican`: `ErrorPista` cuyo mensaje lleva los dos motivos.
-- [ ] **Paso 2:** fallan.
-- [ ] **Paso 3: implementar.** Procesos: `min(4, os.cpu_count() // 2)`, con mínimo 1.
-- [ ] **Paso 4:** `pytest -n 6`, todos.
-- [ ] **Paso 5: commit** `[#69] Probar los planos antes que el método actual`.
+- [x] **Paso 2:** fallan.
+- [x] **Paso 3: implementar.** Procesos: `min(4, os.cpu_count() // 2)`, con mínimo 1.
+- [x] **Paso 4:** `pytest -n 6`, todos.
+- [x] **Paso 5: commit** `[#69] Probar los planos antes que el método actual`.
 
 ### Tarea 8: Salida, vídeos reales y documentación
 
 **Archivos:** modificar `cli.py`, `tests/test_cli.py`, `tests/test_reales.py`, `README.md`,
 `docs/decisiones.md`, `docs/protocolo.md` y `CLAUDE.md` (arquitectura).
 
-- [ ] **Paso 1: tests de la salida.** Con plano, el JSON añade `"pista": "PISTA1"`, `"posta": 1` y
+- [x] **Paso 1: tests de la salida.** Con plano, el JSON añade `"pista": "PISTA1"`, `"posta": 1` y
   `"numeracion": "pista"`, y `calle` es el número contado desde dentro. Sin plano: `"desconocida"`, `null` y
   `"camara"`, y el resto, idéntico a ahora. Con `numeros` a `None`: `"camara"` y el aviso «El número de calle no es
   seguro: se cuentan desde la cámara.». El texto añade la línea `Lugar:        PISTA1, primera posta`.
-- [ ] **Paso 2:** fallan; se implementa en `cli.py`; en verde. Commit `[#69] Mostrar la pista y la posta`.
-- [ ] **Paso 3: vídeos reales, de uno en uno.** Anotar antes las marcas del vídeo 6 en `data/referencias/` y
+- [x] **Paso 2:** fallan; se implementa en `cli.py`; en verde. Commit `[#69] Mostrar la pista y la posta`.
+- [x] **Paso 3: vídeos reales, de uno en uno.** Anotar antes las marcas del vídeo 6 en `data/referencias/` y
   ejecutar, vídeo a vídeo, `RELEVOS_REALES=1 pytest tests/test_reales.py -s -k <vídeo>`. Se espera:
 
 | Vídeo | Método | Posta | Error en la calle de los atletas |
@@ -502,11 +505,17 @@ def test_en_la_medida_con_plano_solo_faltan_las_calles_que_no_cumplen():
 | 5 | sin medida | sin dato | el motivo del rechazo |
 
   Si alguno no sale así, **se para** y se decide con el usuario.
-- [ ] **Paso 4: tiempo.** Apuntar lo que tarda cada vídeo. Si alguno pasa de 5 minutos, se consulta al usuario antes
+- [x] **Paso 4: tiempo.** Apuntar lo que tarda cada vídeo. Si alguno pasa de 5 minutos, se consulta al usuario antes
   de abrir la PR.
-- [ ] **Paso 5: documentación.** `decisiones.md` (estado, D-02, D-04, D-12, parámetros, preguntas y bitácora),
+- [x] **Paso 5: documentación.** `decisiones.md` (estado, D-02, D-04, D-12, parámetros, preguntas y bitácora),
   el formato del plano en el README, «grabar a menos de 5 m de la pista si se puede» en el protocolo y los módulos
   nuevos en `CLAUDE.md`. Commit `[#69] Documentar las pistas conocidas`.
+
+**Cambios al hacerla:** los vídeos 4 y 1 no salían a la primera, y el usuario aprobó corregirlo. Llevar la cámara de
+una curva a una recta ya no descarta una posta, solo desempata, y la nota baja cuanto más se apartan las marcas de su
+sitio. También se recortó el tiempo: la vista cenital solo proyecta lo que se ve, la búsqueda deja pronto las cámaras
+con poco acierto y no se sigue afinando una posta si sobran más marcas de las que casan. El vídeo 2 tarda 7 min 48 s:
+el usuario lo acepta y se sigue en la #74.
 
 ## Qué queda fuera
 
