@@ -48,7 +48,7 @@ directo y página web o aplicación móvil.
   [spec](superpowers/specs/2026-12-23-analisis-automatico-design.md).
 - **F3 Cámara y pista** (#53, #54): `relevos pista` mide la pista y localiza la zona sin ayuda. Cumple
   el control de precisión en los dos primeros vídeos: al medir calles que no se usan en el ajuste, el
-  peor fallo es de 0,17 m (vídeo 1) y 0,27 m (vídeo 2, en la calle más alejada). Marcas anotadas a
+  peor fallo es de 0,17 m (vídeo 1) y 0,27 m (vídeo 2 entero, en la calle más alejada). Marcas anotadas a
   mano lo confirman.
 - **Pista conocida** (#67, #68, #69): `relevos pista` prueba primero los planos de `pistas/`. Si ninguno encaja,
   usa el método de D-04 y dice por qué. Así salen los seis vídeos:
@@ -56,7 +56,7 @@ directo y página web o aplicación móvil.
 | Vídeo | Método | Error en la calle de los atletas | Número de calle | Tiempo |
 |---|---|---|---|---|
 | 1 | plano, 1.ª posta | 0,06 m | no seguro | 3 min 7 s |
-| 2 | sin plano | 0,07 m | desde la cámara | 7 min 48 s |
+| 2 | sin plano | 0,04 m | desde la cámara | 3 min 6 s |
 | 3 | plano, 1.ª posta | 0,04 m | seguro | 2 min 5 s |
 | 4 | plano, 1.ª posta | 0,14 m | seguro | 3 min 11 s |
 | 5 | sin medida | sin dato | sin dato | 3 min 14 s |
@@ -65,7 +65,9 @@ directo y página web o aplicación móvil.
 - **Sin plano**, el ajuste sigue sin corregir la distorsión de la lente (#61, §5).
 - **Siguiente**: acelerar los vídeos largos y en 4K (#74) y F4 Atletas (#22), que necesita su plan.
 - **Vídeos**: hay seis en `data/`, grabados con el móvil en mano (cinco a 720p y 60 fps, y uno a 4K y
-  30 fps). Los seis se han usado para diseñar el método: falta probarlo con uno nuevo (#7).
+  30 fps). Al 2, el de 4K, se le quitan los 6 primeros segundos el 2026-12-25; lo que se dice de él antes de
+  esa fecha es del vídeo entero, que queda en `data/originales/`. Los seis se han usado para diseñar el
+  método: falta probarlo con uno nuevo (#7).
 
 ## 2. Hoja de ruta
 
@@ -287,8 +289,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 
 - ¿Se mantiene la precisión en otras pistas y postas? Los pesos del ajuste se eligieron con solo dos
   vídeos, de la misma pista. (#7)
-- ¿Hay un sesgo común a todas las calles? En el vídeo a 4K, los tres tramos de 10 m anotados a mano salen
-  entre 0,07 y 0,13 m cortos. En el otro no hay distancias anotadas. (#7)
+- ¿Hay un sesgo común a todas las calles? En el vídeo 2 entero, los tres tramos de 10 m anotados a mano salen
+  entre 0,07 y 0,13 m cortos; recortado, entre 0,03 y 0,05. En el otro no hay distancias anotadas. (#7)
 - ¿Generaliza la corrección de la cámara? Su peso se ha elegido con los mismos cuatro vídeos, y empeora
   algo los que ya iban bien: 0,07 m a 0,14 en el 1 y 0,04 a 0,19 en el 3. (#7, #61)
 - ¿Cómo corregir la lente cuando no hay plano de la pista? Con una distorsión de -0,03, el error en la calle
@@ -300,8 +302,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   sintética así, con solo las líneas, 30 m salen entre 27 y 29; con el bordillo a 4 m, salen 30,0. (#61)
   La lente no es la causa: con distorsiones de -0,03 y -0,06 las líneas encajan igual o peor. Que la pista
   quede demasiado lejos sigue siendo lo más probable, sin confirmar.
-- ¿Se puede tardar menos? Son de 2 a 3 minutos y pico por vídeo, y casi 8 en el 2, que es 4K y el más largo. Se
-  prueba primero a usar solo una parte del vídeo. (#74)
+- ¿Se puede tardar menos? Son de 2 a 3 minutos y pico por vídeo, y eran casi 8 en el 2, que es 4K, con 12 segundos.
+  Sin los 6 primeros tarda 3 min 6 s y mide las mismas calles. Falta ver si vale para otros vídeos. (#74)
 - ¿Cuánto falsea las medidas que quien graba se desplace despacio? En un vídeo sintético, moverse 1 m
   en 4 s no se detecta y da 0,6° de error en el giro. En el vídeo 3, un mismo punto de la pista cambia
   23 cm a lo ancho entre el principio y la mitad del vídeo. (#54, #61)
@@ -314,8 +316,8 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   2024, 36,50 y 84,4 m. Se decide midiendo entre los bordes interiores de las dos rectas: 72,2 o 73,0 m. (#61)
 - ¿Se confunden los colores con el sol bajo? Una raya blanca con luz muy cálida puede salir amarilla. La
   referencia podría ser la línea de calle, que es blanca y sale en la misma imagen. (#69)
-- ¿Por qué no encaja el plano en los vídeos 2 y 5? Son los grabados desde más lejos. En el 2 quedan 12 marcas sin
-  sitio en el plano y casan 10. En el 5 solo cumple una calle de tres. (#7)
+- ¿Por qué no encaja el plano en los vídeos 2 y 5? Son los grabados desde más lejos. En el 2 entero quedaban
+  12 marcas sin sitio en el plano y casaban 10; recortado no se ven marcas suficientes. En el 5 solo cumple una calle de tres. (#7)
 - ¿Cómo asegurar el número de calle si no se ven los bordes de la pista? En los vídeos 1 y 6 otra cuenta encaja
   casi igual. La zona no cambia, pero la calle se da contada desde la cámara. (#69)
 
@@ -374,3 +376,7 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   y pide probar a cambiar la duración del vídeo en otra issue (#74).
 - **2026-12-25** — La revisión de #69 encuentra que una calle con las marcas a más de 0,45 m de su sitio se daba por
   buena, como si no se pudiera comprobar. Ahora se descarta. También se avisa de las calles que salen solo del plano.
+- **2026-12-25** — El usuario recorta los 6 primeros segundos del vídeo 2. Exportado a 720p, la zona solo sale en
+  las calles 1 a 4 y falta la 7, la de los atletas. Con el mismo recorte en 4K salen las ocho, con 0,04 m de
+  error en la 7, y tarda 3 min 6 s en vez de 7 min 48 s. Se queda el de 4K. No se ha separado si a la versión
+  de 720p la estropea la resolución o la compresión.
