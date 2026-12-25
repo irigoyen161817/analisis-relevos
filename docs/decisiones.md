@@ -232,9 +232,10 @@ Formato: **D-nn · título** · issues. Qué se ha decidido (estado vigente), po
 - **Cuándo se acepta**: una calle vale si sus marcas quedan a 0,3 m o menos de su sitio, situado con las demás
   calles. Hacen falta tres calles comprobadas, que cumpla más de la mitad y que casen más marcas de las que
   sobran. Si otra posta o cuenta explica casi lo mismo y pone la zona en otro sitio, no se usa el plano. Tampoco
-  si las calles no miden 1,22 m.
+  si las calles no miden 1,22 m. Una marca nítida que no casa, pero queda a menos de 1,5 m de un sitio de su calle,
+  cuenta como fallo de esa calle. La zona de una calle sin marcas claras sale solo del plano, y se avisa.
 - **Número de calle**: con el plano, la calle 1 es la de dentro. Si otra cuenta encaja casi igual, las calles se
-  cuentan desde la cámara y se avisa. La zona es la misma en los dos casos.
+  cuentan desde la cámara, empezando por la primera que se mide, y se avisa. La zona es la misma en los dos casos.
 - **Cuenta de calles**: las líneas que se ven tienen que caber en el plano. Entre las cuentas posibles, primero
   gana la que mejor explica las líneas y después, la que explica más marcas y las deja más cerca de su sitio. Que
   una posta lleve la cámara de una curva a una recta solo sirve para desempatar: en plena curva las líneas no
@@ -270,6 +271,7 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
 | Acierto mínimo de las líneas sobre el plano | 0,15 en el ajuste corto y 0,2 después; al azar no pasa de 0,08 | D-12, `encaje.py` |
 | Lo que puede apartarse una marca de su sitio en el plano | 0,6 m al buscar la posta y 0,45 m al comprobar | D-12, `hipotesis.py` |
 | Marcas mínimas para reconocer la posta | 3 | D-12, `hipotesis.py` |
+| Distancia a la que una marca nítida contradice a su calle | 1,5 m | D-12, `hipotesis.py` |
 | Calles comprobadas para aceptar el plano | 3, y que cumpla más de la mitad | D-12, `hipotesis.py` |
 | Nota de cada posta y cuenta de calles | Peso de sus marcas, menor cuanto más se apartan, más 20 por el acierto de las líneas | D-12, `hipotesis.py` |
 | Ventaja para dar por seguro el número de calle | 0,5 de nota | D-12, `hipotesis.py` |
@@ -370,3 +372,5 @@ Valores vigentes. Si cambian, se edita aquí y se explica en una decisión.
   corrigen las dos cosas. En el vídeo 6, dos marcas anotadas a mano quedan a 0,09 m o menos de su sitio en el plano.
 - **2026-12-25** — Se recorta el tiempo de búsqueda (#69). El vídeo 2 pasa aun así de 5 minutos: el usuario lo acepta
   y pide probar a cambiar la duración del vídeo en otra issue (#74).
+- **2026-12-25** — La revisión de #69 encuentra que una calle con las marcas a más de 0,45 m de su sitio se daba por
+  buena, como si no se pudiera comprobar. Ahora se descarta. También se avisa de las calles que salen solo del plano.
