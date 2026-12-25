@@ -54,6 +54,8 @@ ALCANCE_FORMA, CAMBIO_DE_FORMA = 15.0, 10.0
 # Al comprobar se admite algo más que el error admisible, para que una marca apartada cuente como
 # fallo de su calle y no como una mancha.
 TOLERANCIA_CONTROL = 0.45
+# Una marca nítida que no casa, pero a menos de estos metros de un sitio, contradice a su calle.
+ALCANCE_CONTRADICE = 1.5
 ENCAJES, REFINADAS, VUELTAS = 3, 4, 3
 # Metros que puede moverse la zona al afinar, y lo que ya no merece otra vuelta.
 ALCANCE_AFINAR, QUIETA = 8.0, 0.05
@@ -231,7 +233,8 @@ def acuerdo(hipotesis: Hipotesis, plano: PistaConocida) -> float:
 def errores_por_calle(hipotesis: Hipotesis, plano: PistaConocida) -> dict[int, float]:
     """Lo que más se apartan de su sitio las marcas nítidas de cada calle, situada con las demás.
 
-    En metros por la propia calle. Faltan las calles sin marcas nítidas y la que esté sola.
+    En metros por la propia calle. Si ninguna nítida casa pero hay una cerca de su sitio, cuenta lo
+    que se aparta esa. Faltan las calles sin marcas nítidas y la que esté sola.
     """
     apartadas = _apartadas(hipotesis, plano)
     errores = {}
@@ -245,7 +248,29 @@ def errores_por_calle(hipotesis: Hipotesis, plano: PistaConocida) -> dict[int, f
             for m, r in apartadas
             if m.calle == calle and m.fuerza > FUERZA_ZONA
         )
+    for calle in {m.calle for m in hipotesis.sueltas if m.fuerza > FUERZA_ZONA} - set(errores):
+        otras = [r for m, r in apartadas if m.calle != calle]
+        if not otras or not 1 <= calle <= plano.calles:
+            continue
+        lejos = [
+            _lo_que_se_aparta(m, plano, hipotesis.posta, np.median(otras))
+            for m in hipotesis.sueltas
+            if m.calle == calle and m.fuerza > FUERZA_ZONA
+        ]
+        if min(lejos) < ALCANCE_CONTRADICE:
+            errores[calle] = min(lejos)
     return {calle: float(error) for calle, error in errores.items()}
+
+
+def _lo_que_se_aparta(marca: MarcaVista, plano: PistaConocida, posta: int, comun: float) -> float:
+    """Metros hasta el sitio más cercano de su calle que puede ser de su color."""
+    media = plano.vuelta / 2
+    restos = [
+        (marca.s - plano.marca(marca.calle, posta, n) - comun + media) % plano.vuelta - media
+        for n in range(3)
+        if plano.colores is None or marca.color in (None, plano.colores[n])
+    ]
+    return min(map(abs, restos), default=np.inf) * plano.metros_por_s(marca.calle, marca.s)
 
 
 def cumple(hipotesis: Hipotesis, errores: dict[int, float]) -> bool:

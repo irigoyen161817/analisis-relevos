@@ -97,10 +97,20 @@ def comando_pista(args: argparse.Namespace) -> int:
     if plano is not None and not con_numeros:
         avisos.append("El número de calle no es seguro: se cuentan desde la cámara.")
 
+    # Con plano, la primera calle interna es la del borde de la pista, que puede no verse.
+    primera = min(vistas, default=0) if plano is not None else 0
+
     def numero(calle: int) -> int:
-        return plano.numeros[calle] if con_numeros else calle + 1
+        return plano.numeros[calle] if con_numeros else calle - primera + 1
 
     zonas = sorted(zonas, key=lambda z: numero(z.calle))
+    sin_comprobar = [str(numero(z.calle)) for z in zonas if z.calle not in medida.errores]
+    if plano is not None and sin_comprobar:
+        cuales = "la calle" if len(sin_comprobar) == 1 else "las calles"
+        avisos.append(
+            f"La zona de {cuales} {', '.join(sin_comprobar)} sale solo del plano: no se ven "
+            "marcas claras para comprobarla."
+        )
     datos = {
         "pista": plano.alias if plano else "desconocida",
         "posta": plano.posta if plano else None,

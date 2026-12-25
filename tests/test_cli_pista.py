@@ -112,9 +112,26 @@ def test_si_el_numero_de_calle_no_es_seguro_se_avisa(video_medido, capsys):
     assert main(["pista", ruta, "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     assert (datos["posta"], datos["numeracion"]) == (3, "camara")
-    assert [z["calle"] for z in datos["zonas"]] == [2, 3, 4]
+    # La medida empieza en la segunda calle del plano: la más cercana que se ve es la 1.
+    assert [(z["calle"], z["error_m"]) for z in datos["zonas"]] == [(1, 0.1), (2, 0.05), (3, None)]
     aviso = "El número de calle no es seguro: se cuentan desde la cámara."
     assert aviso in datos["avisos"]
+
+
+@pytest.mark.parametrize(
+    ("errores", "aviso"),
+    [
+        ({1: 0.1, 2: 0.05}, "La zona de la calle 5 sale solo del plano"),
+        ({1: 0.1}, "La zona de las calles 5, 6 sale solo del plano"),
+        ({1: 0.1, 2: 0.05, 3: 0.0}, None),
+    ],
+)
+def test_se_avisa_de_las_calles_sin_comprobar(video_medido, capsys, errores, aviso):
+    ruta = str(video_medido(errores, PlanoUsado("PISTA1", 1, {1: 7, 2: 6, 3: 5})))
+    assert main(["pista", ruta, "--json"]) == 0
+    dados = [a for a in json.loads(capsys.readouterr().out)["avisos"] if "solo del plano" in a]
+    assert len(dados) == (aviso is not None)
+    assert aviso is None or dados[0].startswith(aviso)
 
 
 def test_sin_plano_no_se_da_el_lugar(video_medido, capsys):

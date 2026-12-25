@@ -194,6 +194,28 @@ def test_una_marca_debil_no_sirve_para_comprobar_su_calle():
     assert set(errores_por_calle(casar(marcas, PLANO, 1, 0), PLANO)) == {3, 4}
 
 
+@pytest.mark.parametrize(("corrida", "color"), [(0.6, "amarillo"), (1.0, None)])
+def test_una_calle_que_sus_marcas_contradicen_no_se_da_por_buena(corrida, color):
+    # Tan lejos ya no casan, y sin esto la calle parecería una de las que no se pueden comprobar.
+    marcas = marcas_de(1, calles=[2, 3, 4, 5, 6], limites=[0], corridas=0.2)
+    marcas[3] = replace(marcas[3], s=marcas[3].s + corrida, color=color)
+    errores = errores_por_calle(casar(marcas, CON_COLORES, 1, 0, 0.45), CON_COLORES)
+    assert errores[5] == pytest.approx(corrida * CON_COLORES.metros_por_s(5, marcas[3].s), abs=0.01)
+    assert max(errores[c] for c in (2, 3, 4, 6)) < 0.01
+
+
+@pytest.mark.parametrize(
+    "cambio", [{"fuerza": 4.0}, {"color": "blanco"}, {"s": PLANO.marca(5, 1, 0) + 2.5}]
+)
+def test_una_mancha_no_contradice_a_su_calle(cambio):
+    # Débil, de otro color o lejos de cualquier marca de la zona.
+    marcas = marcas_de(1, calles=[2, 3, 4], limites=[0])
+    mancha = MarcaVista(5, PLANO.marca(5, 1, 0) + 0.8, 12.0, "amarillo")
+    hipotesis = casar([*marcas, replace(mancha, **cambio)], CON_COLORES, 1, 0, 0.45)
+    assert len(hipotesis.sueltas) == 1
+    assert set(errores_por_calle(hipotesis, CON_COLORES)) == {2, 3, 4}
+
+
 def test_una_sola_calle_no_se_puede_comprobar():
     assert errores_por_calle(casar(marcas_de(1, calles=[4]), PLANO, 1, 0), PLANO) == {}
 
