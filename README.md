@@ -54,7 +54,36 @@ relevos pista video.mp4         # mide la pista y localiza la zona de entrega
 zona, y comprueba cada calle con las demás. Un fallo común a todas no lo detecta. Si una calle
 falla más de 0,3 m, no da los límites de su zona. Guarda junto al vídeo una vista cenital
 (`.pista.png`) y el vídeo con las líneas dibujadas (`.pista.mp4`). Necesita ver las marcas de la zona
-en al menos tres calles. Tarda varios minutos.
+en al menos tres calles. Tarda entre 2 y 4 minutos, y cerca de 8 con un vídeo 4K de 12 segundos.
+
+### Pistas conocidas
+
+Si grabas siempre en la misma pista, guarda su plano y la medida será más precisa. Es un archivo JSON en una
+carpeta `pistas/` junto al vídeo o en cualquiera de las carpetas que lo contienen, por ejemplo
+`data/pistas/PISTA1.json`:
+
+```json
+{
+  "alias": "PISTA1",
+  "radio": 36.5,
+  "recta": 84.39,
+  "calles": 8,
+  "ancho_calle": 1.22,
+  "meta": 0.0,
+  "colores": {"inicio": "amarillo", "centro": "blanco", "fin": "amarillo"}
+}
+```
+
+| Campo | Qué es |
+|---|---|
+| `radio`, `recta` | Radio de la curva y largo de la recta por el borde interior, en metros |
+| `calles`, `ancho_calle` | Número de calles y su ancho. Solo se miden pistas con calles de 1,22 m |
+| `meta` | Metros desde donde empieza la primera curva hasta la meta, en el sentido de carrera |
+| `colores` | Color de las marcas de la zona, `amarillo` o `blanco` |
+
+Solo son obligatorios `alias`, `radio` y `recta`. `relevos pista` comprueba el plano con las marcas que se ven. Si
+encaja, da también la posta y, si es seguro, el número de calle contado desde dentro. Si no encaja, avisa del
+motivo y mide sin él.
 
 ### Grabar
 

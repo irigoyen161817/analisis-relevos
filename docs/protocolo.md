@@ -9,6 +9,8 @@ y sin preparar la pista. Estos consejos no son obligatorios, pero mejoran la med
   partir de ese giro.
 - **Que se vea el suelo.** Hacen falta las líneas de las calles y, si se puede, el inicio y el fin de
   la zona. De ahí salen los metros.
+- **Cerca de la pista**, a menos de 5 m si se puede. Desde más lejos las líneas se juntan en la imagen y
+  cuesta más medir.
 - **Empieza antes de que arranque el receptor** y sigue hasta que los dos salgan de la zona.
 - **Que se vea al que llega** cuando pasa por la marca, además del receptor.
 - No uses el zoom durante el vídeo ni cambies de lente.
